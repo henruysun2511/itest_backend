@@ -163,6 +163,9 @@ export class ExamSessionService {
 
   async create(examSessionDto: CreateExamSessionDto, createdBy: string) {
     const examSetId = examSessionDto.examSetId;
+    if (new Date(examSessionDto.date).getTime() < Date.now()) {
+      throw new BadRequestException('Thời gian ca thi không được ở trong quá khứ');
+    }
     const exams = await this.examService.getExamsByExamSetId(examSetId);
     if (exams && exams.length === 0) throw new BadRequestException('Bộ đề chưa có đề nào');
 
@@ -359,6 +362,17 @@ export class ExamSessionService {
 
   async changeStatus(examSessionId: string, examSessionDto: ChangeExamSessionStatusDto) {
     const status = examSessionDto.status as unknown as PrismaExamSessionStatus;
+    const current = await this.examSessionRepo.findStatusById(examSessionId);
+    const allowed: Partial<Record<PrismaExamSessionStatus, PrismaExamSessionStatus[]>> = {
+      [PrismaExamSessionStatus.NOT_STARTED]: [PrismaExamSessionStatus.IN_PROGRESS],
+      [PrismaExamSessionStatus.IN_PROGRESS]: [PrismaExamSessionStatus.PAUSE],
+      // PAUSE can only resume through resumeExamSession so attempts are resumed atomically.
+      [PrismaExamSessionStatus.PAUSE]: [],
+      [PrismaExamSessionStatus.FINISHED]: []
+    };
+    if (!current || !allowed[current]?.includes(status)) {
+      throw new BadRequestException('Chuyển trạng thái ca thi không hợp lệ');
+    }
     const examSession = await this.examSessionRepo.updateById(examSessionId, {
       status
     });
@@ -494,6 +508,10 @@ export class ExamSessionService {
       numberCode,
       studentCode!
     );
+
+    if (examSession.isLocked && !examAttempt) {
+      throw new BadRequestException('Ca thi đã bị khóa');
+    }
 
     // Nếu yêu cầu xác thực khuôn mặt
     if (examSession.isCameraRequired) {
