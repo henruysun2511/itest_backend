@@ -1,4 +1,5 @@
 import { BadRequestException, Injectable, Logger } from '@nestjs/common';
+import { AppConfig } from 'common/constants';
 import { env } from 'config';
 import { SupabaseService } from 'modules/supabase/supabase.service';
 import { v4 as uuidv4 } from 'uuid';
@@ -51,11 +52,18 @@ export class StorageService {
 
   async getSignedUrl(signedUrlDto: SignedUrlDto): Promise<string> {
     const { bucket, expiresIn, filePath } = signedUrlDto;
-    const targetBucket = bucket;
+    if (!AppConfig.ALLOWED_BUCKETS.includes(bucket as (typeof AppConfig.ALLOWED_BUCKETS)[number])) {
+      throw new BadRequestException('Storage bucket is not allowed');
+    }
+    const requestedExpiry = Number(expiresIn ?? env.SUPABASE_SIGNED_URL_EXPIRES_IN);
+    if (!Number.isFinite(requestedExpiry) || requestedExpiry <= 0) {
+      throw new BadRequestException('Signed URL expiry must be a positive number');
+    }
+    const safeExpiry = Math.min(Math.floor(requestedExpiry), 86400);
 
     const { data, error } = await this.supabase.storage
-      .from(targetBucket)
-      .createSignedUrl(filePath, expiresIn || env.SUPABASE_SIGNED_URL_EXPIRES_IN);
+      .from(bucket)
+      .createSignedUrl(filePath, safeExpiry);
 
     if (error) {
       throw new BadRequestException(`Failed to create signed URL: ${error.message}`);

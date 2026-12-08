@@ -357,7 +357,24 @@ export class AccountService {
     return await this.accountRepo.update(accountId, { password });
   }
 
-  async softDelete(accountId: string) {
+  async softDelete(accountId: string, currentAccountId?: string) {
+    if (currentAccountId && accountId === currentAccountId) {
+      throw new BadRequestException('KhÃ´ng thá»ƒ xÃ³a tÃ i khoáº£n cá»§a chÃ­nh mÃ¬nh');
+    }
+
+    const account = await this.accountRepo.findById(accountId);
+    if (!account) throw new NotFoundException('TÃ i khoáº£n khÃ´ng tá»“n táº¡i');
+    const accountWithRole = account as typeof account & { role?: { roleName?: string } };
+    const roleName = accountWithRole.role?.roleName ?? (await this.accountRepo.getRoleNameByAccountId(accountId));
+    if (roleName === AppConfig.ROLE.ADMIN && account.status !== AccountStatusType.INACTIVE) {
+      const activeAdminCount = await this.prisma.account.count({
+        where: { role: { roleName: AppConfig.ROLE.ADMIN }, status: AccountStatusType.ACTIVE, deletedAt: null }
+      });
+      if (activeAdminCount <= 1) {
+        throw new BadRequestException('KhÃ´ng thá»ƒ xÃ³a ADMIN hoáº¡t Ä‘á»™ng duy nháº¥t');
+      }
+    }
+
     return await this.accountRepo.update(accountId, { deletedAt: new Date() });
   }
 

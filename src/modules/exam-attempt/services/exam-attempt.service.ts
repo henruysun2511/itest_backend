@@ -183,6 +183,15 @@ export class ExamAttemptService implements OnModuleInit, OnModuleDestroy {
       throw new BadRequestException(SAFE_MESSAGES.ACCESS_DENIED);
     }
 
+    const lastResumedAt = examAttempt.lastResumedAt ?? examAttempt.startTime;
+    const elapsedSeconds = (examAttempt.consumedTime ?? 0) + Math.max(
+      0,
+      Math.floor((Date.now() - new Date(lastResumedAt).getTime()) / 1000)
+    );
+    if (elapsedSeconds >= examAttempt.examSession.duration * 60) {
+      throw new BadRequestException(SAFE_MESSAGES.ACCESS_DENIED);
+    }
+
     // Lấy đáp án chuẩn (questionAnswers) từ cache hoặc DB
     let questionAnswers: any[] = [];
     // Ưu tiên lấy từ cache nếu có, nếu không thì lấy từ DB

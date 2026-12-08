@@ -1,6 +1,8 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { StudentAnswerService } from 'modules/student-answer/services/student-answer.service';
 import { paginate } from 'shared/helpers';
+import { AppConfig, SAFE_MESSAGES } from 'common/constants';
+import { IAccountRequest } from 'shared/interfaces';
 
 import { ResultSearchDto } from '../dtos';
 import { ResultRepository } from '../repositories/result.repository';
@@ -56,11 +58,16 @@ export class ResultService {
     return paginate(data, total, query);
   }
 
-  async getResultById(resultId: string) {
+  async getResultById(resultId: string, account?: IAccountRequest) {
     const result = await this.resultRepo.findOneById(resultId);
 
     if (!result) {
       throw new NotFoundException('Không tìm thấy kết quả ');
+    }
+
+    const resultOwner = result.examAttempt.student?.studentCode ?? result.examAttempt.studentId;
+    if (account?.roleName === AppConfig.ROLE.STUDENT && resultOwner !== account.numberCode) {
+      throw new NotFoundException(SAFE_MESSAGES.NOT_FOUND);
     }
 
     return {

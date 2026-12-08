@@ -11,7 +11,18 @@ export class AuthLegacyController {
   @Public()
   @Get('error')
   authError(@Res() res: Response, @Query('error') error?: string) {
-    const message = error ? decodeURIComponent(error) : 'Something went wrong during the Google OAuth process.';
+    let message = error ?? 'Something went wrong during the Google OAuth process.';
+    try {
+      message = decodeURIComponent(message);
+    } catch {
+      // Keep malformed input and escape it before rendering.
+    }
+    const safeMessage = message
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
     const html = `
       <!DOCTYPE html>
       <html>
@@ -26,7 +37,7 @@ export class AuthLegacyController {
         <body>
           <h1 class="error">❌ Authentication Error</h1>
           <div class="info">
-            <p>${message}</p>
+          <p>${safeMessage}</p>
             <p><a href="/api/v1/auth/google">Try Again</a></p>
           </div>
         </body>

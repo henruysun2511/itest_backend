@@ -17,18 +17,19 @@ export class ProfileService {
   ) {}
 
   async updateByAccountId(accountId: string, profileDto: UpdateProfileDto) {
+    const { faceEmbedding: _clientEmbedding, ...safeProfileDto } = profileDto;
     // Lấy dữ liệu cũ
     const oldProfile = await this.profileRepo.findByAccountId(accountId);
 
     // So sánh: nếu avatar khác ảnh cũ → mới embedding
-    if (profileDto.avatar && profileDto.avatar !== oldProfile?.avatar) {
-      const embedding = await this.extractFaceEmbedding(profileDto.avatar);
+    if (safeProfileDto.avatar && safeProfileDto.avatar !== oldProfile?.avatar) {
+      const embedding = await this.extractFaceEmbedding(safeProfileDto.avatar);
       if (embedding) {
-        profileDto = { ...profileDto, faceEmbedding: embedding };
+        return await this.profileRepo.updateByAccountId(accountId, { ...safeProfileDto, faceEmbedding: embedding });
       }
     }
 
-    return await this.profileRepo.updateByAccountId(accountId, profileDto);
+    return await this.profileRepo.updateByAccountId(accountId, safeProfileDto);
   }
 
   private async extractFaceEmbedding(imageUrl: string): Promise<any> {

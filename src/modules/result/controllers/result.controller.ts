@@ -70,8 +70,8 @@ export class ResultController {
     description: 'Result ID'
   })
   @ResponseMessage('Lấy chi tiết kết quả thành công')
-  async getResultById(@Param('resultId') resultId: string) {
-    return this.resultService.getResultById(resultId);
+  async getResultById(@Param('resultId') resultId: string, @User() account: IAccountRequest) {
+    return this.resultService.getResultById(resultId, account);
   }
 
   @Get(':resultId/essay-answers/grading')

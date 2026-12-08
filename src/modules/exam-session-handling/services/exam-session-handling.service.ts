@@ -56,6 +56,10 @@ export class ExamSessionHandlingService {
       throw new NotFoundException('Thí sinh không thuộc ca thi này');
     }
 
+    if (examAttempt.examAttemptId !== examAttemptId) {
+      throw new BadRequestException(SAFE_MESSAGES.ACCESS_DENIED);
+    }
+
     const result = await this.prisma.$transaction(async (tx) => {
       const created = await tx.examSessionHandling.create({
         data: {

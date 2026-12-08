@@ -141,8 +141,8 @@ export class AccountController {
   @Delete(':accountId')
   @AuditLog({ entityName: 'Account', action: 'Delete', entityIdParam: 'accountId' })
   @ResponseMessage('Xóa thành công')
-  async softDelete(@Param('accountId') accountId: string) {
-    return this.accountService.softDelete(accountId);
+  async softDelete(@Param('accountId') accountId: string, @User() account: IAccountRequest) {
+    return this.accountService.softDelete(accountId, account.accountId);
   }
 
   @SwaggerDoc({
