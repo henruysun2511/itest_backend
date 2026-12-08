@@ -1,5 +1,6 @@
-import { Controller, Get, Param, Query } from '@nestjs/common';
+import { BadRequestException, Controller, Get, Param, Query } from '@nestjs/common';
 import { ResponseMessage, User } from 'common/decorators';
+import { AppConfig, SAFE_MESSAGES } from 'common/constants';
 import { SwaggerDoc } from 'common/swagger';
 import { ApiBearerAuth, ApiParam, ApiQuery } from '@nestjs/swagger';
 import { IAccountRequest } from 'shared/interfaces';
@@ -23,7 +24,15 @@ export class ResultController {
   async getResultsByStudent(@User() account: IAccountRequest) {
     const studentId = account.numberCode;
 
-    return this.resultService.getResultsByStudentId(studentId!);
+    if (account.roleName !== AppConfig.ROLE.STUDENT) {
+      throw new BadRequestException(SAFE_MESSAGES.ACCESS_DENIED);
+    }
+
+    if (!studentId) {
+      throw new BadRequestException('Student code is missing from the session');
+    }
+
+    return this.resultService.getResultsByStudentId(studentId);
   }
 
   @Get('search')

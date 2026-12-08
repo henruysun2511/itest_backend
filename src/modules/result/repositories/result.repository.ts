@@ -85,12 +85,49 @@ export class ResultRepository {
   }
 
   async findManyBySearch(query: ResultSearchDto) {
-    const { skip, limit, sortOrder } = query;
+    const { skip, limit, sortOrder, studentCode, examSessionId, minTotalScore, maxTotalScore } = query;
+    const conditions: Prisma.Sql[] = [];
+    if (studentCode) {
+      conditions.push(Prisma.sql`AND s.student_code ILIKE ${`%${studentCode}%`}`);
+    }
+    if (examSessionId) {
+      conditions.push(Prisma.sql`AND ea.exam_session_id = ${examSessionId}`);
+    }
+    if (minTotalScore !== undefined) {
+      conditions.push(Prisma.sql`AND (r.score_detail->>'totalScore')::numeric >= ${minTotalScore}`);
+    }
+    if (maxTotalScore !== undefined) {
+      conditions.push(Prisma.sql`AND (r.score_detail->>'totalScore')::numeric <= ${maxTotalScore}`);
+    }
 
-    return this.prisma.result.findMany({
-      where: this.buildSearchWhere(query),
-      skip,
-      take: limit,
+    const filterSql = conditions.length > 0 ? Prisma.join(conditions, ' ') : Prisma.empty;
+    const orderedIds = await this.prisma.$queryRaw<Array<{ result_id: string }>>`
+      SELECT r.result_id
+      FROM results r
+      INNER JOIN exam_attempts ea ON ea.exam_attempt_id = r.exam_attempt_id
+      INNER JOIN students s ON s.student_id = ea.student_id
+      WHERE 1 = 1
+      ${filterSql}
+      ORDER BY
+        CASE
+          WHEN ${sortOrder} = 'asc' AND jsonb_typeof(r.score_detail->'totalScore') = 'number'
+          THEN (r.score_detail->>'totalScore')::numeric
+          ELSE NULL
+        END ASC NULLS LAST,
+        CASE
+          WHEN ${sortOrder} = 'desc' AND jsonb_typeof(r.score_detail->'totalScore') = 'number'
+          THEN (r.score_detail->>'totalScore')::numeric
+          ELSE NULL
+        END DESC NULLS LAST,
+        r.result_id ASC
+      LIMIT ${limit}
+      OFFSET ${skip}
+    `;
+
+    if (orderedIds.length === 0) return [];
+
+    const rows = await this.prisma.result.findMany({
+      where: { resultId: { in: orderedIds.map(({ result_id }) => result_id) } },
       select: {
         resultId: true,
         scoreDetail: true,
@@ -120,9 +157,11 @@ export class ResultRepository {
             }
           }
         }
-      },
-      orderBy: [{ resultId: 'desc' }]
+      }
     });
+
+    const rowsById = new Map(rows.map((row) => [row.resultId, row]));
+    return orderedIds.map(({ result_id }) => rowsById.get(result_id)).filter((row) => row !== undefined);
   }
 
   async countBySearch(query: ResultSearchDto): Promise<number> {

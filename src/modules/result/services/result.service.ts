@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { StudentAnswerService } from 'modules/student-answer/services/student-answer.service';
 import { paginate } from 'shared/helpers';
 
@@ -17,6 +17,10 @@ export class ResultService {
   }
 
   async getResultsByStudentId(studentId: string) {
+    if (!studentId) {
+      throw new BadRequestException('Student code is missing from the session');
+    }
+
     const results = await this.resultRepo.findManyByStudentId(studentId);
 
     return results.map((result) => ({

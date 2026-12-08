@@ -117,6 +117,10 @@ export class ResultGradingService {
       throw new NotFoundException(SAFE_MESSAGES.RESULT_GRADING_SOURCE_NOT_FOUND);
     }
 
+    if (sourceAssignments.some((assignment) => assignment.status === GradingStatus.GRADING || assignment.status === GradingStatus.COMPLETED)) {
+      throw new BadRequestException('Cannot reassign a grading task that is in progress or completed');
+    }
+
     const targetAssignments = await this.resultGradingRepo.findByResultIdsAndTeacherIdsAndRole(
       resultIds,
       [newTeacherId],
@@ -235,7 +239,19 @@ export class ResultGradingService {
       throw new NotFoundException(SAFE_MESSAGES.NOT_FOUND);
     }
 
+    if (grading.status !== GradingStatus.GRADING) {
+      throw new BadRequestException('Only grading tasks in GRADING status can be submitted');
+    }
+
+    if (grading.role === ResultGradingRole.FINAL_APPROVER && Array.isArray(grading.result?.resultGradings)) {
+      const reviewerGrading = grading.result.resultGradings.find((item) => item.role === ResultGradingRole.REVIEWER);
+      if (!reviewerGrading || reviewerGrading.status !== GradingStatus.COMPLETED) {
+        throw new BadRequestException('Reviewer grading must be completed before final approval');
+      }
+    }
+
     this.validateScoreDetail(dto.scoreDetail, dto.totalScore);
+    this.validateMaximumQuestionScores(dto.scoreDetail, grading.result?.examAttempt?.exam?.questionAnswers);
     const normalizedScoreDetail = this.toJsonScoreDetail(dto.scoreDetail);
 
     const now = new Date();
@@ -266,8 +282,18 @@ export class ResultGradingService {
       let updatedResult: { resultId: string; status: ResultStatus; scoreDetail: unknown } | null = null;
 
       if (grading.role !== ResultGradingRole.REVIEWER) {
+        const existingResult = await tx.result.findUnique({
+          where: { resultId: grading.resultId },
+          select: { scoreDetail: true }
+        });
+        const automaticScoreDetail =
+          existingResult?.scoreDetail && typeof existingResult.scoreDetail === 'object' && !Array.isArray(existingResult.scoreDetail)
+            ? (existingResult.scoreDetail as Record<string, unknown>)
+            : {};
+        const automaticTotal = this.extractTotalScore(automaticScoreDetail) ?? 0;
         const resultScoreDetail: Prisma.InputJsonValue = {
-          totalScore: dto.totalScore,
+          ...automaticScoreDetail,
+          totalScore: Number((automaticTotal + dto.totalScore).toFixed(2)),
           essayScores: normalizedScoreDetail,
           reviewerComment: dto.comment ?? null,
           publishedAt: now.toISOString()
@@ -308,6 +334,21 @@ export class ResultGradingService {
 
     if (roundedCalculated !== roundedInputTotal) {
       throw new BadRequestException('totalScore không khớp với tổng điểm trong scoreDetail');
+    }
+  }
+
+  private validateMaximumQuestionScores(
+    scoreDetail: EssayScoreDetailItemDto[],
+    questionAnswers?: Array<{ questionId: string; points: number }>
+  ) {
+    if (!questionAnswers) return;
+
+    const maximumByQuestion = new Map(questionAnswers.map((question) => [question.questionId, question.points]));
+    for (const item of scoreDetail) {
+      const maximum = maximumByQuestion.get(item.questionId);
+      if (maximum !== undefined && item.score > maximum) {
+        throw new BadRequestException(`Score for question ${item.questionId} exceeds the maximum of ${maximum}`);
+      }
     }
   }
 

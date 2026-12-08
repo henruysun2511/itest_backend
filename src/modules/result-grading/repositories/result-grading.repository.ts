@@ -66,7 +66,8 @@ export class ResultGradingRepository {
       },
       select: {
         resultGradingId: true,
-        teacherId: true
+        teacherId: true,
+        status: true
       }
     });
   }
@@ -101,7 +102,31 @@ export class ResultGradingRepository {
         resultGradingId: true,
         resultId: true,
         role: true,
-        status: true
+        status: true,
+        result: {
+          select: {
+            resultGradings: {
+              select: {
+                role: true,
+                status: true
+              }
+            },
+            examAttempt: {
+              select: {
+                exam: {
+                  select: {
+                    questionAnswers: {
+                      select: {
+                        questionId: true,
+                        points: true
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
       }
     });
   }
