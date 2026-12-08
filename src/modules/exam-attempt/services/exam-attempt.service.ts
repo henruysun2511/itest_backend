@@ -610,7 +610,7 @@ export class ExamAttemptService implements OnModuleInit, OnModuleDestroy {
    * Hoàn tất 1 lượt nộp bài:
    * - Chuẩn hóa câu trả lời từ input.answers.
    * - Tính điểm theo đáp án chuẩn.
-   * - Cố gắng lưu chi tiết câu trả lời (best-effort, lỗi không chặn việc nộp bài).
+   * - Lưu chi tiết câu trả lời; nếu lỗi thì dừng trước khi cập nhật lượt thi và kết quả.
    * - Cập nhật trạng thái examAttempt + upsert result trong cùng transaction.
    * Lưu ý: Hàm này không tự đọc draft Redis; caller phải truyền answers đã chuẩn bị sẵn.
    */
@@ -627,9 +627,10 @@ export class ExamAttemptService implements OnModuleInit, OnModuleDestroy {
         await this.studentAnswerService.createMany(normalizedAnswers, true);
       } catch (error) {
         this.logger.error(
-          `Failed to save student answers for examAttempt ${input.examAttemptId}. Continue submitting score/result.`,
+          `Failed to save student answers for examAttempt ${input.examAttemptId}. Submission was aborted.`,
           error
         );
+        throw error;
       }
     }
 
