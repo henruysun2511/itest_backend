@@ -249,8 +249,10 @@ export class ExamAttemptService implements OnModuleInit, OnModuleDestroy {
       submitTime: new Date()
     });
 
-    // eslint-disable-next-line @typescript-eslint/no-floating-promises
-    this.redisService.delete(getCacheExamDraftKey(examSessionId, studentId));
+    // Submission is already committed. Redis cleanup must not become an unhandled rejection.
+    void this.redisService.delete(getCacheExamDraftKey(examSessionId, studentId)).catch((error) => {
+      this.logger.warn('Failed to remove submitted draft', error);
+    });
 
     return score;
   }
