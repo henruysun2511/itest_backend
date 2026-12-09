@@ -96,7 +96,7 @@ export class ExamSessionHandlingService {
     }
 
     // Gửi SSE cho thí sinh với type xử lý
-    this.examSessionSseService.notifySessionHandlingEvent(result.examSessionId, result.studentId, result.type);
+    this.examSessionSseService.notifySessionHandlingEvent(result.examSessionId, result.studentId, result.type, { reason: result.reason, examAttemptId });
 
     return result;
   }
