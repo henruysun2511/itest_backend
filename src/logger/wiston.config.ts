@@ -54,6 +54,17 @@ export class WinstonConfig {
 
     const rejectionHandlersList: any[] = [new transports.Console({ format: consoleFormat })];
 
+    // Test fault evidence must come from actual backend warnings, never a generated fixture.
+    if (env.PROJECT_STAGE === 'test') {
+      transportsList.push(new transports.File({
+        filename: 'logs/app.log',
+        level: 'warn',
+        format: fileFormat,
+        maxsize: 20 * 1024 * 1024,
+        maxFiles: 3
+      }));
+    }
+
     if (env.PROJECT_STAGE === 'production' && env.LOGTAIL_TOKEN) {
       const logtail = new Logtail(env.LOGTAIL_TOKEN, {
         endpoint: env.LOGTAIL_ENDPOINT
