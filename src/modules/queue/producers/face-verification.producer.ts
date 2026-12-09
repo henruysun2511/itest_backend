@@ -22,7 +22,7 @@ export class FaceVerificationProducer {
         attempts: 2,
         backoff: { type: 'fixed', delay: 3000 },
         removeOnComplete: true,
-        removeOnFail: 50
+        removeOnFail: true
       }
     );
   }

@@ -107,7 +107,8 @@ export class ExamAttemptRepository {
         examSession: {
           select: {
             status: true,
-            duration: true
+            duration: true,
+            date: true
           }
         }
       }

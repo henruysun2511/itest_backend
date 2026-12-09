@@ -40,7 +40,10 @@ export function FileUploadInterceptor(options: FileUploadOptions = {}) {
   return UseInterceptors(
     FileInterceptor(fieldName, {
       limits: {
-        fileSize: maxBytes
+        // Multer treats a file whose length equals `fileSize` as a limit hit.
+        // Allow one extra byte through so the boundary interceptor can apply
+        // the documented inclusive maximum consistently.
+        fileSize: maxBytes + 1
       },
       fileFilter: (req, file, cb) => {
         const isAllowed = allowedMimeTypes.includes(file.mimetype);

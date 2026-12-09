@@ -33,6 +33,9 @@ export class ExamSessionHandlingService {
   ) {}
 
   async create(examAttemptId: string, dto: CreateExamSessionHandlingDto, createdBy: string) {
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(examAttemptId)) {
+      throw new BadRequestException(SAFE_MESSAGES.ACCESS_DENIED);
+    }
     // 1. Check if exam session is in progress
     const status = await this.examSessionService.findStatusById(dto.examSessionId);
     if (status !== ExamSessionStatus.IN_PROGRESS) {
@@ -57,7 +60,7 @@ export class ExamSessionHandlingService {
     }
 
     if (examAttempt.examAttemptId !== examAttemptId) {
-      throw new BadRequestException(SAFE_MESSAGES.ACCESS_DENIED);
+      throw new NotFoundException('Không tìm thấy dữ liệu');
     }
     if (examAttempt.status === ExamAttemptStatus.COMPLETED || examAttempt.status === ExamAttemptStatus.TRANSFERRED) {
       throw new BadRequestException(SAFE_MESSAGES.ACCESS_DENIED);
@@ -74,7 +77,9 @@ export class ExamSessionHandlingService {
         }
       });
 
-      const nextStatus = this.mapAttemptStatusByHandlingType(dto.type);
+      const nextStatus = dto.type === ProctoringHandleType.SUSPENSION
+        ? null
+        : this.mapAttemptStatusByHandlingType(dto.type);
 
       if (nextStatus) {
         await tx.examAttempt.update({
@@ -85,6 +90,10 @@ export class ExamSessionHandlingService {
 
       return created;
     });
+
+    if (dto.type === ProctoringHandleType.SUSPENSION) {
+      await this.examAttemptService.finalizeSuspendedAttempt(dto.examSessionId, examAttempt);
+    }
 
     // Gửi SSE cho thí sinh với type xử lý
     this.examSessionSseService.notifySessionHandlingEvent(result.examSessionId, result.studentId, result.type);
@@ -121,10 +130,6 @@ export class ExamSessionHandlingService {
   private mapAttemptStatusByHandlingType(type: ProctoringHandleType): ExamAttemptStatus | null {
     if (type === ProctoringHandleType.STOP_FOR_SESSION_TRANSFER) {
       return ExamAttemptStatus.TRANSFERRED;
-    }
-
-    if (type === ProctoringHandleType.SUSPENSION) {
-      return ExamAttemptStatus.COMPLETED;
     }
 
     return null;

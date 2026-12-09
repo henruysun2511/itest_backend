@@ -338,6 +338,7 @@ export class ExamSessionRepository {
         examSet: {
           include: {
             exams: {
+              where: { deletedAt: null },
               select: {
                 examId: true
               }
@@ -366,6 +367,7 @@ export class ExamSessionRepository {
         examSet: {
           include: {
             exams: {
+              where: { deletedAt: null },
               select: {
                 examId: true,
                 examCodes: true,

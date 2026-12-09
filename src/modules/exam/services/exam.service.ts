@@ -1,4 +1,4 @@
-import { BadRequestException, forwardRef, Inject, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, forwardRef, Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { GeminiService } from 'modules/gemini/gemini.service';
 import { ExamSetService } from 'modules/exam-set/services/exam-set.service';
 import { QuestionAnswerService } from 'modules/question-answer/services/question-answer.service';
@@ -9,6 +9,8 @@ import { ExamShuffleHelper, paginate } from 'shared/helpers';
 import { env } from 'config';
 import { AppConfig, SAFE_MESSAGES } from 'common/constants';
 import { AccountService } from 'modules/account/services/account.service';
+import { IAccountRequest } from 'shared/interfaces';
+import { UserRole } from 'common/enums';
 
 import { ExamRepository } from '../repositories/exam.repository';
 import { CreateExamDto, ExamSearchDto, ParsedExamJson, ParsedPart, UpdateStatusDto } from '../dtos';
@@ -370,6 +372,18 @@ export class ExamService {
     }
 
     return exam;
+  }
+
+  async getDetailForAccount(examId: string, account: IAccountRequest) {
+    const exam = await this.getDetailByIdOrThrow(examId);
+    if (account.roleName !== UserRole.STUDENT) return exam;
+
+    const attempt = await this.examRepo.findStudentAttemptByExamAndAccount(examId, account.accountId);
+    if (!attempt) throw new ForbiddenException(SAFE_MESSAGES.ACCESS_DENIED);
+
+    const variant = ExamShuffleHelper.generateExamVariants(exam.parts, exam.examCodes)
+      .find((item) => item.examCode === attempt.examCode);
+    return variant ? { ...exam, parts: variant.parts } : exam;
   }
 
   async getExamsByExamSetIds(examSetIds: string[]) {

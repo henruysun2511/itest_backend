@@ -53,7 +53,8 @@ export class AuthController {
 
       res.cookie('refreshToken', account.refreshToken, {
         httpOnly: true,
-        sameSite: 'none',
+        secure: env.PROJECT_STAGE === AppConfig.STAGES.PRODUCTION,
+        sameSite: env.PROJECT_STAGE === AppConfig.STAGES.PRODUCTION ? 'none' : 'lax',
         maxAge: ms(expireStr as ms.StringValue) // ms() sẽ trả ra số milliseconds,
       });
       res.redirect(

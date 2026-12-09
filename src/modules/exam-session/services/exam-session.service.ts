@@ -2,6 +2,7 @@ import { randomUUID } from 'crypto';
 
 import {
   BadRequestException,
+  ConflictException,
   forwardRef,
   Inject,
   Injectable,
@@ -651,13 +652,21 @@ export class ExamSessionService {
       const randomIndex = Math.floor(Math.random() * examVariants.length);
       examSession.examDetail = examVariants[randomIndex];
       // Tạo participant
-      const examAttempt = await this.examAttemptService.create({
-        examSessionId,
-        studentId,
-        examId: examSession.randomExamId,
-        examCode: examVariants[randomIndex].examCode,
-        ip
-      });
+      let examAttempt: any;
+      try {
+        examAttempt = await this.examAttemptService.create({
+          examSessionId,
+          studentId,
+          examId: examSession.randomExamId,
+          examCode: examVariants[randomIndex].examCode,
+          ip
+        });
+      } catch (error) {
+        if ((error as any)?.code === 'P2002') {
+          throw new ConflictException('Dữ liệu đã tồn tại');
+        }
+        throw error;
+      }
       examSession.examDetail = {
         ...examSession.examDetail,
         ...examVariants[randomIndex]

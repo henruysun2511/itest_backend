@@ -33,7 +33,7 @@ export class ResultService {
       studentId: result.examAttempt.studentId,
       studentCode: result.examAttempt.student?.studentCode ?? null,
       fullName: result.examAttempt.student?.account?.profile?.fullName ?? null,
-      scoreDetail: result.scoreDetail ?? null,
+      scoreDetail: result.status === 'PUBLISHED' ? result.scoreDetail ?? null : null,
       status: result.status
     }));
   }
@@ -77,7 +77,10 @@ export class ResultService {
       studentId: result.examAttempt.studentId,
       studentCode: result.examAttempt.student?.studentCode ?? null,
       fullName: result.examAttempt.student?.account?.profile?.fullName ?? null,
-      scoreDetail: result.scoreDetail ?? null,
+      scoreDetail:
+        account?.roleName === AppConfig.ROLE.STUDENT && result.status !== 'PUBLISHED'
+          ? null
+          : result.scoreDetail ?? null,
       status: result.status
     };
   }

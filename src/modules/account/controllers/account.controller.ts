@@ -57,6 +57,7 @@ export class AccountController {
     description: 'Filter accounts by role name.'
   })
   @Get()
+  @Roles(UserRole.ADMIN)
   @ResponseMessage('Lấy danh sách tài khoản thành công')
   async getAll(@Query() query: AccountSearchDto) {
     return this.accountService.findAll(query);
@@ -68,7 +69,7 @@ export class AccountController {
     status: 201
   })
   @Post('')
-  @Roles(UserRole.ADMIN, UserRole.TEACHER)
+  @Roles(UserRole.ADMIN)
   @AuditLog({ entityName: 'Account', action: 'CREATE' })
   @ResponseMessage('Tạo tài khoản thành công')
   async create(@User() account: IAccountRequest, @Body() dto: CreateAccountLocalDto) {
@@ -81,6 +82,7 @@ export class AccountController {
     status: 201
   })
   @Post('bulk')
+  @Roles(UserRole.ADMIN)
   @ResponseMessage('Tạo danh sách tài khoản thành công')
   async createMany(@Body() dto: CreateAccountLocalBulkDto) {
     return this.accountService.createManyByLocalSameRole(dto);
@@ -139,6 +141,7 @@ export class AccountController {
     status: 200
   })
   @Delete(':accountId')
+  @Roles(UserRole.ADMIN)
   @AuditLog({ entityName: 'Account', action: 'Delete', entityIdParam: 'accountId' })
   @ResponseMessage('Xóa thành công')
   async softDelete(@Param('accountId') accountId: string, @User() account: IAccountRequest) {
@@ -151,6 +154,7 @@ export class AccountController {
     status: 200
   })
   @Patch(':accountId/status')
+  @Roles(UserRole.ADMIN)
   @ResponseMessage('Đổi trạng thái thành công')
   async changeStatus(
     @User() account: IAccountRequest,

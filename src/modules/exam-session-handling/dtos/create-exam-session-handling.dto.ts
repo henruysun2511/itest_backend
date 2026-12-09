@@ -1,6 +1,6 @@
 import { ApiProperty } from '@nestjs/swagger';
 import { ProctoringHandleType } from 'generated/prisma/enums';
-import { IsEnum, IsNotEmpty, IsString, IsUUID } from 'class-validator';
+import { IsEnum, IsNotEmpty, IsString, IsUUID, Matches } from 'class-validator';
 
 export class CreateExamSessionHandlingDto {
   @ApiProperty({
@@ -25,6 +25,7 @@ export class CreateExamSessionHandlingDto {
   })
   @IsString()
   @IsNotEmpty()
+  @Matches(/\S/)
   reason: string;
 
   @ApiProperty({

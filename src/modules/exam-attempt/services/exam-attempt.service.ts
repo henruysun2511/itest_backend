@@ -149,6 +149,10 @@ export class ExamAttemptService implements OnModuleInit, OnModuleDestroy {
   async saveDraft(examSessionId: string, studentId: string, changes: Array<Record<string, unknown>>) {
     // 1) Chỉ cho phép lưu draft khi ca thi đang diễn ra.
     const examSession = await this.getInProgressExamSessionOrThrow(examSessionId);
+    const attempt = await this.examAttemptRepo.findByStudentIdAndExamSessionId(studentId, examSessionId);
+    if (attempt === null || attempt?.status === ExamAttemptStatus.COMPLETED || attempt?.status === ExamAttemptStatus.TRANSFERRED) {
+      throw new NotFoundException('Phiên thi không tồn tại');
+    }
 
     // 2) Tính TTL và chuẩn bị key hash draft theo ca thi + thí sinh.
     const ttlSeconds = this.calculateCacheTTL(examSession.date.toISOString(), examSession.duration);
@@ -210,7 +214,13 @@ export class ExamAttemptService implements OnModuleInit, OnModuleDestroy {
     if (!questionAnswers.length) {
       // Cache miss hoặc cache không hợp lệ → fetch DB
       questionAnswers = await this.questionAnswerService.getAnswersByExamId(examAttempt.examId);
-      if (questionAnswers.length > 0) await this.redisService.set(answersKey, questionAnswers);
+      if (questionAnswers.length > 0) {
+        const ttlSeconds = this.calculateCacheTTL(
+          examAttempt.examSession.date.toISOString(),
+          examAttempt.examSession.duration
+        );
+        await this.redisService.set(answersKey, questionAnswers, ttlSeconds > 0 ? ttlSeconds : undefined);
+      }
     }
 
     let score;
@@ -226,6 +236,7 @@ export class ExamAttemptService implements OnModuleInit, OnModuleDestroy {
       });
     } catch (error) {
       this.logger.error('Failed to finalize exam submission:', error);
+      if (error instanceof BadRequestException) throw error;
       throw new InternalServerErrorException('Hệ thống lỗi khi nộp bài.');
     }
 
@@ -336,6 +347,34 @@ export class ExamAttemptService implements OnModuleInit, OnModuleDestroy {
     const nextFraudLevel = this.resolveFraudLevel(nextWarningCount);
 
     const result = await this.prisma.$transaction(async (tx) => {
+      if (typeof tx.$queryRaw === 'function') {
+        const claimed = await tx.$queryRaw<Array<{ examAttemptId: string }>>`
+          UPDATE exam_attempts
+          SET warning_count = warning_count + 1,
+              fraud_level = CASE
+                WHEN warning_count + 1 >= 5 THEN 'HIGH'::"FraudLevel"
+                WHEN warning_count + 1 >= 3 THEN 'MEDIUM'::"FraudLevel"
+                WHEN warning_count + 1 >= 2 THEN 'LOW'::"FraudLevel"
+                ELSE NULL
+              END,
+              status = CASE
+                WHEN ${fraudType === FraudType.NETWORK_DISRUPTION}
+                  THEN 'DISCONNECTED'::"ExamAttemptStatus"
+                ELSE status
+              END
+          WHERE exam_attempt_id = ${examAttemptId}
+            AND status = 'IN_PROGRESS'::"ExamAttemptStatus"
+          RETURNING exam_attempt_id AS "examAttemptId"
+        `;
+        if (claimed.length === 0) return null;
+
+        const [fraudDetail, updatedExamAttempt] = await Promise.all([
+          tx.fraudDetail.create({ data: { examAttemptId, fraudType, occurredAt } }),
+          tx.examAttempt.findUniqueOrThrow({ where: { examAttemptId } })
+        ]);
+        return { fraudDetail, examAttempt: updatedExamAttempt };
+      }
+
       const updateData: any = {
         warningCount: useAtomicIncrement ? { increment: 1 } : nextWarningCount,
         fraudLevel: nextFraudLevel
@@ -654,22 +693,21 @@ export class ExamAttemptService implements OnModuleInit, OnModuleDestroy {
     // Tính điểm
     const score = await this.calculateScore(input.examId, input.answers, input.questionAnswers);
 
-    if (normalizedAnswers.length > 0) {
-      try {
-        // Lưu bài làm của thí sinh(sau này có thể mở rộng, hoặc phù hợp cho việc khiếu nại)
-        await this.studentAnswerService.createMany(normalizedAnswers, true);
-      } catch (error) {
-        this.logger.error(
-          `Failed to save student answers for examAttempt ${input.examAttemptId}. Submission was aborted.`,
-          error
-        );
-        throw error;
-      }
-    }
-
     await this.prisma.$transaction(async (tx) => {
-      if (normalizedAnswers.length > 0 && typeof tx.studentAnswer?.createMany === 'function') {
-        await tx.studentAnswer.createMany({ data: normalizedAnswers, skipDuplicates: true });
+      if (normalizedAnswers.length > 0) {
+        try {
+          if (typeof tx.studentAnswer?.createMany === 'function') {
+            await tx.studentAnswer.createMany({ data: normalizedAnswers, skipDuplicates: true });
+          } else {
+            await this.studentAnswerService.createMany(normalizedAnswers, true);
+          }
+        } catch (error) {
+          this.logger.error(
+            `Failed to save student answers for examAttempt ${input.examAttemptId}. Submission was aborted.`,
+            error
+          );
+          throw error;
+        }
       }
       const examAttemptData: Prisma.ExamAttemptUpdateInput = {
         status: ExamAttemptStatus.COMPLETED,
@@ -683,15 +721,26 @@ export class ExamAttemptService implements OnModuleInit, OnModuleDestroy {
         examAttemptData.consumedTime = input.consumedTime;
       }
       // Cập nhật trạng thái lần thi
-      await tx.examAttempt.update({
-        where: {
-          studentId_examSessionId: {
-            studentId: input.studentId,
-            examSessionId: input.examSessionId
-          }
-        },
-        data: examAttemptData
-      });
+      if (typeof tx.examAttempt.updateMany === 'function') {
+        const changed = await tx.examAttempt.updateMany({
+          where: {
+            examAttemptId: input.examAttemptId,
+            status: { in: [ExamAttemptStatus.IN_PROGRESS, ExamAttemptStatus.DISCONNECTED, ExamAttemptStatus.PAUSE] }
+          },
+          data: examAttemptData
+        });
+        if (changed.count === 0) throw new BadRequestException(SAFE_MESSAGES.ACCESS_DENIED);
+      } else {
+        await tx.examAttempt.update({
+          where: {
+            studentId_examSessionId: {
+              studentId: input.studentId,
+              examSessionId: input.examSessionId
+            }
+          },
+          data: examAttemptData
+        });
+      }
 
       // Lưu kết quả
       await tx.result.upsert({
@@ -841,6 +890,17 @@ export class ExamAttemptService implements OnModuleInit, OnModuleDestroy {
     });
 
     return this.examDraftService.deleteDraft(examSessionId, attempt.studentId);
+  }
+
+  async finalizeSuspendedAttempt(examSessionId: string, attempt: ForceSubmitCandidate) {
+    const draftKey = getCacheExamDraftKey(examSessionId, attempt.studentId);
+    const answers = await this.getDraftAnswers(draftKey);
+    if (answers.length > 0) return this.closeOneAttempt(examSessionId, attempt);
+
+    return this.examAttemptRepo.update(attempt.examAttemptId, {
+      status: ExamAttemptStatus.COMPLETED,
+      endTime: new Date()
+    });
   }
 
   private async forceSubmitCandidates(examSessionId: string, candidates: ForceSubmitCandidate[]) {

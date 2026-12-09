@@ -49,8 +49,8 @@ export class ExamController {
   })
   @Get(':examId/detail')
   @ResponseMessage('Lấy chi tiết đề thi thành công')
-  async getExamDetail(@Param('examId') examId: string) {
-    return this.examService.getDetailByIdOrThrow(examId);
+  async getExamDetail(@Param('examId') examId: string, @User() account: IAccountRequest) {
+    return this.examService.getDetailForAccount(examId, account);
   }
 
   @SwaggerDoc({

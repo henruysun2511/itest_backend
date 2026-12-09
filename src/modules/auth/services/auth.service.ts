@@ -144,8 +144,8 @@ export class AuthService {
     response.cookie('refreshToken', refreshToken, {
       httpOnly: true,
       maxAge: ms(expireStr as ms.StringValue), // milliseconds
-      secure: isProd, // chỉ bật trên HTTPS
-      sameSite: 'none' // cross-site set 'none'
+      secure: isProd, // SameSite=None requires Secure in browsers; use Lax on local HTTP.
+      sameSite: isProd ? 'none' : 'lax'
     });
 
     return { accessToken: this.jwtService.sign(payload) };
@@ -222,7 +222,7 @@ export class AuthService {
     response.clearCookie('refreshToken', {
       httpOnly: true,
       secure: env.PROJECT_STAGE === AppConfig.STAGES.PRODUCTION,
-      sameSite: 'none'
+      sameSite: env.PROJECT_STAGE === AppConfig.STAGES.PRODUCTION ? 'none' : 'lax'
     });
   }
 

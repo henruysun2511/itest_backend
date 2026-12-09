@@ -83,6 +83,13 @@ export class ExamRepository {
     return attempt?.examCode ?? null;
   }
 
+  async findStudentAttemptByExamAndAccount(examId: string, accountId: string) {
+    return this.prisma.examAttempt.findFirst({
+      where: { examId, student: { is: { accountId } } },
+      select: { examAttemptId: true, examCode: true }
+    });
+  }
+
   async findByExamSetId(
     examSetId: string
   ): Promise<Omit<Exam, 'createdAt' | 'updatedAt' | 'deletedAt' | 'createdBy' | 'examCodes'>[]> {

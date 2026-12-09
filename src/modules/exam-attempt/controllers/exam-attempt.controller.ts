@@ -1,5 +1,5 @@
 import { Body, Controller, Get, HttpCode, Optional, Param, Patch, Post, Query, Req, UploadedFile } from '@nestjs/common';
-import { ResponseMessage, User } from 'common/decorators';
+import { ResponseMessage, Roles, User } from 'common/decorators';
 import { ApiBearerAuth, ApiBody, ApiConsumes, ApiQuery } from '@nestjs/swagger';
 import { SwaggerDoc } from 'common/swagger';
 import { IAccountRequest } from 'shared/interfaces';
@@ -11,6 +11,7 @@ import { VerifyFacePeriodicallyDto } from '../dtos/verify-face-periodically.dto'
 import { ExamAttemptService } from '../services/exam-attempt.service';
 import { ExamSessionTeacherService } from 'modules/exam-session-teacher/services/exam-session-teacher.service';
 import { AppConfig } from 'common/constants';
+import { UserRole } from 'common/enums';
 import {
   EnableRetakePermissionDto,
   ForceSubmitSelectedDto,
@@ -89,9 +90,17 @@ export class ExamAttemptController {
     summary: 'Force submit  exam attempts',
     bodyType: ForceSubmitSelectedDto
   })
+  @Roles(UserRole.ADMIN, UserRole.TEACHER)
   @Post(':examSessionId/force-submit/selected')
   @ResponseMessage('Thu bài thành công')
-  async forceSubmitSelected(@Param('examSessionId') examSessionId: string, @Body() dto: ForceSubmitSelectedDto) {
+  async forceSubmitSelected(
+    @Param('examSessionId') examSessionId: string,
+    @Body() dto: ForceSubmitSelectedDto,
+    @User() account: IAccountRequest
+  ) {
+    if (account.roleName === UserRole.TEACHER) {
+      await this.examSessionTeacherService?.validateNotFinishedInvigilatorAssignment(examSessionId, account.accountId);
+    }
     return this.examAttemptService.forceSubmitExamAttempts(examSessionId, dto);
   }
 
@@ -139,7 +148,11 @@ export class ExamAttemptController {
   @Post(':examAttemptId/frauds')
   @ResponseMessage('Ghi nhận gian lận thành công')
   async reportFraud(@Param('examAttemptId') examAttemptId: string, @Body() dto: ReportFraudDto) {
-    return this.examAttemptService.reportFraud(examAttemptId, dto.fraudType);
+    return this.examAttemptService.reportFraud(
+      examAttemptId,
+      dto.fraudType,
+      dto.occurredAt ? new Date(dto.occurredAt) : undefined
+    );
   }
 
   @Post(':examAttemptId/heartbeat')

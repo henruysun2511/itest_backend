@@ -205,7 +205,6 @@ export class ExamRegistrationRepository {
     SELECT COUNT(*) as count
     FROM exam_registrations er
     INNER JOIN students s ON er.student_code = s.student_code
-    INNER JOIN students s ON s.student_code = er.student_code
     WHERE er.exam_session_id = ${examSessionId}
     ${status ? Prisma.sql`AND er.status = ${status}` : Prisma.empty}
     ${

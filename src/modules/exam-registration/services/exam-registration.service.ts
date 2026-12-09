@@ -41,6 +41,13 @@ export class ExamRegistrationService {
     }
 
     const requestedCodes = examRegistrationDto.map((item) => item.studentCode.trim());
+    const existingStudents = await this.studentService.getExistingStudentCodes(requestedCodes);
+    const existingCodes = new Set(existingStudents.map((student) => student.studentCode.toLocaleLowerCase()));
+    const unknownCode = requestedCodes.find((code) => !existingCodes.has(code.toLocaleLowerCase()));
+    if (unknownCode) {
+      throw new BadRequestException(`studentCode không tồn tại: ${unknownCode}`);
+    }
+
     const alreadyRegistered = this.examRegistrationRepo.findManyByExamSessionIdAndStudentCodes
       ? await this.examRegistrationRepo.findManyByExamSessionIdAndStudentCodes(examSessionId, requestedCodes)
       : [];

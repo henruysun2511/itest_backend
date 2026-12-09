@@ -1,6 +1,6 @@
 import { ApiProperty } from '@nestjs/swagger';
 import { FraudType } from 'generated/prisma/enums';
-import { IsEnum, IsNotEmpty } from 'class-validator';
+import { IsDateString, IsEnum, IsNotEmpty, IsOptional } from 'class-validator';
 
 export class ReportFraudDto {
   @ApiProperty({
@@ -10,4 +10,8 @@ export class ReportFraudDto {
   @IsEnum(FraudType)
   @IsNotEmpty()
   fraudType: FraudType;
+
+  @IsOptional()
+  @IsDateString()
+  occurredAt?: string;
 }
