@@ -9,6 +9,7 @@ export interface ExamSessionEvent {
     | 'STUDENT_JOINED'
     | 'STUDENT_SUBMITTED'
     | 'STUDENT_VIOLATION'
+    | 'FACE_VERIFICATION_UNAVAILABLE'
     | 'SESSION_STATUS_CHANGED'
     | 'TIME_WARNING'
     | 'RETAKE_GRANTED'
@@ -225,6 +226,10 @@ export class ExamSessionSseService {
     }
   ): void {
     this.emitEvent({ examSessionId, type: 'STUDENT_VIOLATION', data: violationData, timestamp: new Date() });
+  }
+
+  notifyFaceVerificationUnavailable(examSessionId: string, data: { studentId: string; examAttemptId: string }): void {
+    this.emitEvent({ examSessionId, type: 'FACE_VERIFICATION_UNAVAILABLE', data, timestamp: new Date() });
   }
 
   notifySessionStatusChanged(examSessionId: string, status: ExamSessionStatus): void {
