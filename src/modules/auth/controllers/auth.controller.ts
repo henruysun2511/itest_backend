@@ -58,7 +58,7 @@ export class AuthController {
         maxAge: ms(expireStr as ms.StringValue) // ms() sẽ trả ra số milliseconds,
       });
       res.redirect(
-        `${AppConfig.DOMAIN.FE}/auth/callback?token=${account.accessToken}&needPasswordSet=${account.isPasswordSet}`
+        `${AppConfig.DOMAIN.FE}/auth/callback`
       );
     } catch {
       res.redirect(`${AppConfig.DOMAIN.FE}/api/v1/auth/error?error=LOGIN_FAILED`);
