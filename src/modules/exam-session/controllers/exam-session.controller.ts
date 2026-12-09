@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  ForbiddenException,
   Get,
   MessageEvent,
   Param,
@@ -328,8 +329,12 @@ export class ExamSessionController {
   streamStudentEvents(
     @Req() req: Request,
     @Param('examSessionId') examSessionId: string,
-    @Param('studentId') studentId: string
+    @Param('studentId') studentId: string,
+    @User() account: IAccountRequest
   ): Observable<MessageEvent> {
+    if (account.roleName !== AppConfig.ROLE.STUDENT || account.numberCode !== studentId) {
+      throw new ForbiddenException('Không có quyền theo dõi lượt thi của thí sinh khác');
+    }
     const disconnect$ = new Subject<void>();
 
     req.on('close', () => {
