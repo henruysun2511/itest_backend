@@ -122,13 +122,13 @@ export class ExamRegistrationService {
   async lockExamAccess(examSessionId: string) {
     return await this.examRegistrationRepo.updateByExamSessionId(examSessionId, {
       isAccessGranted: false
-    });
+    }, ExamRegistrationStatusType.REGISTERED);
   }
 
   async unlockExamAccess(examSessionId: string) {
     return await this.examRegistrationRepo.updateByExamSessionId(examSessionId, {
       isAccessGranted: true
-    });
+    }, ExamRegistrationStatusType.REGISTERED);
   }
 
   async softDeleteStudent(examSessionId: string, studentCode: string) {
