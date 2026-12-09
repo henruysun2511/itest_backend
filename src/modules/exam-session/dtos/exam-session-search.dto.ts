@@ -17,4 +17,8 @@ export class ExamSessionSearchDto extends SearchDto {
   @IsOptional()
   @IsEnum(ExamSessionStatus)
   status?: ExamSessionStatus;
+
+  @IsOptional()
+  @IsString()
+  examSessionCode?: string;
 }

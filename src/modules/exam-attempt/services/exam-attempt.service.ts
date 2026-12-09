@@ -194,7 +194,10 @@ export class ExamAttemptService implements OnModuleInit, OnModuleDestroy {
       0,
       Math.floor((Date.now() - new Date(lastResumedAt).getTime()) / 1000)
     );
-    if (elapsedSeconds >= examAttempt.examSession.duration * 60) {
+    // The browser submits automatically when its countdown reaches zero. Allow a
+    // short network/clock-skew window, but never store more than the session limit.
+    const durationSeconds = examAttempt.examSession.duration * 60;
+    if (elapsedSeconds > durationSeconds + 30) {
       throw new BadRequestException(SAFE_MESSAGES.ACCESS_DENIED);
     }
 
@@ -232,7 +235,7 @@ export class ExamAttemptService implements OnModuleInit, OnModuleDestroy {
         examAttemptId: examAttempt.examAttemptId,
         answers: userResults,
         questionAnswers,
-        consumedTime: elapsedSeconds
+        consumedTime: Math.min(elapsedSeconds, durationSeconds)
       });
     } catch (error) {
       this.logger.error('Failed to finalize exam submission:', error);

@@ -163,6 +163,8 @@ export class ExamRegistrationRepository {
     query: ExamRegistrationSearchDto
   ): Promise<
     Array<{
+      registrationId: string;
+      studentId: string;
       candidateNumber: string;
       studentCode: string;
       fullName: string;
@@ -172,13 +174,17 @@ export class ExamRegistrationRepository {
   > {
     const { skip, limit, sortOrder, search, status } = query;
     return this.prisma.$queryRaw<Array<{
+      registrationId: string;
+      studentId: string;
       candidateNumber: string;
       studentCode: string;
       fullName: string;
       status: string;
       isAccessGranted: boolean;
     }>>`
-      SELECT er.candidate_number AS "candidateNumber",
+      SELECT er.exam_registration_id AS "registrationId",
+             er.student_id AS "studentId",
+             er.candidate_number AS "candidateNumber",
              er.student_code AS "studentCode",
              er.full_name AS "fullName",
              er.status::text AS "status",

@@ -23,11 +23,12 @@ export class ExamSessionRepository {
   }
 
   private buildWhere(query: ExamSessionSearchDto): Prisma.ExamSessionWhereInput {
-    const { search, date, status } = query;
+    const { search, examSessionCode, date, status } = query;
+    const codeSearch = examSessionCode || search;
 
     const where: Prisma.ExamSessionWhereInput = {
-      ...(search && {
-        examSessionCode: { contains: search, mode: 'insensitive' }
+      ...(codeSearch && {
+        examSessionCode: { contains: codeSearch, mode: 'insensitive' }
       }),
       ...(status && { status })
     };
@@ -49,11 +50,12 @@ export class ExamSessionRepository {
   }
 
   private buildStudentWhere(query: ExamSessionSearchDto): Prisma.ExamSessionWhereInput {
-    const { search, status, date } = query;
+    const { search, examSessionCode, status, date } = query;
+    const codeSearch = examSessionCode || search;
 
     const where: Prisma.ExamSessionWhereInput = {
-      ...(search && {
-        examSessionCode: { contains: search, mode: 'insensitive' }
+      ...(codeSearch && {
+        examSessionCode: { contains: codeSearch, mode: 'insensitive' }
       }),
       ...(status && { status })
     };
