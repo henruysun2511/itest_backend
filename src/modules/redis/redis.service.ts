@@ -14,7 +14,12 @@ export class RedisService {
     private readonly logger: CustomLogger
   ) {
     // Keep BullMQ's shared client durable, but fail Redis-backed HTTP requests promptly during an outage.
-    this.commandClient = redisClient.duplicate({ maxRetriesPerRequest: 1, enableOfflineQueue: false });
+    this.commandClient = redisClient.duplicate({
+      maxRetriesPerRequest: 1,
+      enableOfflineQueue: false,
+      autoResendUnfulfilledCommands: false,
+      commandTimeout: 2000
+    });
     this.commandClient.on('error', (err) => this.logger.warn('Redis command connection error', err.message));
   }
 
