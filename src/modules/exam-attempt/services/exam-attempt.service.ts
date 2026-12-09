@@ -1269,9 +1269,12 @@ export class ExamAttemptService implements OnModuleInit, OnModuleDestroy {
       return; // bỏ qua, không throw — không làm gián đoạn bài thi
     }
 
+    let attempt: { examSessionId: string; studentId: string } | undefined;
     try {
-      // Kiểm tra xem thí sinh có đang thi ko
-      await this.getInProgressExamAttemptOrThrow(dto.examAttemptId);
+      // Validate the active attempt before sending any image or availability event.
+      const active = await this.getInProgressExamAttemptOrThrow(dto.examAttemptId);
+      if (active.studentId !== user.numberCode) throw new BadRequestException(SAFE_MESSAGES.ACCESS_DENIED);
+      attempt = active;
 
       // 4. Đẩy vào queue — return ngay, không chờ gọi Python
       await this.faceVerificationQueue.faceVerification({
@@ -1287,6 +1290,12 @@ export class ExamAttemptService implements OnModuleInit, OnModuleDestroy {
         return;
       }
       this.logger.error(`Failed to queue face verification — accountId: ${user.accountId}`, error);
+      if (attempt) {
+        this.examSessionSseService.notifyFaceVerificationUnavailable(attempt.examSessionId, {
+          studentId: attempt.studentId,
+          examAttemptId: dto.examAttemptId
+        });
+      }
     }
   }
 
