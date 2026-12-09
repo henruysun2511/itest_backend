@@ -642,7 +642,6 @@ export class ExamSessionService {
     examSession: any,
     studentCode: string
   ) {
-    const canonicalParts = JSON.parse(JSON.stringify(examSession.examDetail.parts));
     const examVariants = ExamShuffleHelper.generateExamVariants(
       examSession.examDetail.parts,
       examSession.examDetail.examCodes
@@ -661,8 +660,7 @@ export class ExamSessionService {
       });
       examSession.examDetail = {
         ...examSession.examDetail,
-        ...examVariants[randomIndex],
-        parts: ExamShuffleHelper.shuffleExam(canonicalParts, examAttempt.examAttemptId)
+        ...examVariants[randomIndex]
       };
       this.sseService.emitEvent({
         examSessionId,
@@ -690,7 +688,15 @@ export class ExamSessionService {
     // ✅ Lấy đúng examDetail theo examId đã lưu
     const examDetail = examSession.examSet?.exams?.find((exam: any) => exam.examId === examIdOld) ?? null;
     if (!examDetail || !examCode) throw new BadRequestException('Đề thi không còn khả dụng');
-    const examDetailFinal = { ...examDetail, examCode, parts: ExamShuffleHelper.shuffleExam(examDetail.parts, examAttemptId) };
+    const examVariant = Array.isArray(examDetail.examCodes)
+      ? ExamShuffleHelper.generateExamVariants(examDetail.parts, examDetail.examCodes)
+          .find((variant) => variant.examCode === examCode)
+      : undefined;
+    const examDetailFinal = {
+      ...examDetail,
+      examCode,
+      parts: examVariant?.parts ?? ExamShuffleHelper.shuffleExam(examDetail.parts, examAttemptId)
+    };
 
     const [, cachedSubmission] = await Promise.all([
       this.examAttemptService.update(examAttemptId, {

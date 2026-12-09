@@ -41,6 +41,7 @@ export class ExamRepository {
         examId: true,
         title: true,
         examSetId: true,
+        examCodes: true,
         parts: {
           orderBy: { partIndex: 'asc' },
           select: {
@@ -71,6 +72,15 @@ export class ExamRepository {
         }
       }
     });
+  }
+
+  async findExamCodeByAttemptId(examAttemptId: string): Promise<string | null> {
+    const attempt = await this.prisma.examAttempt.findUnique({
+      where: { examAttemptId },
+      select: { examCode: true }
+    });
+
+    return attempt?.examCode ?? null;
   }
 
   async findByExamSetId(

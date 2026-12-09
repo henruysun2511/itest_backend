@@ -424,10 +424,19 @@ export class ExamService {
   }
 
   async getExamContent(examAttemptId: string, examId: string) {
-    const examData = await this.examRepo.findDetailById(examId);
+    const [examData, examCode] = await Promise.all([
+      this.examRepo.findDetailById(examId),
+      this.examRepo.findExamCodeByAttemptId(examAttemptId)
+    ]);
 
     if (!examData) throw new NotFoundException('Đề thi không tồn tại');
-    const shuffledParts = ExamShuffleHelper.shuffleExam(examData.parts, examAttemptId);
+    const selectedVariant = examCode && Array.isArray(examData.examCodes)
+      ? ExamShuffleHelper.generateExamVariants(examData.parts, examData.examCodes)
+          .find((variant) => variant.examCode === examCode)
+      : undefined;
+    const shuffledParts = selectedVariant
+      ? selectedVariant.parts
+      : ExamShuffleHelper.shuffleExam(examData.parts, examAttemptId);
 
     return {
       ...examData,
