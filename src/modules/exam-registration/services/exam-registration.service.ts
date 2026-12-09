@@ -166,6 +166,7 @@ export class ExamRegistrationService {
     );
 
     const data = raw.map((registration) => ({
+      registrationId: registration.registrationId,
       candidateNumber: registration.candidateNumber,
       studentCode: registration.studentCode,
       fullName: registration.fullName,
