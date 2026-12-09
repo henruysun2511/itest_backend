@@ -1,6 +1,6 @@
 import { PassportStrategy } from '@nestjs/passport';
 import { Strategy, VerifyCallback } from 'passport-google-oauth20';
-import { Injectable } from '@nestjs/common';
+import { HttpException, Injectable } from '@nestjs/common';
 import { env } from 'config';
 
 import { AuthService } from '../services/auth.service';
@@ -39,7 +39,7 @@ export class GoogleStrategy extends PassportStrategy(Strategy, 'google') {
     } catch (error) {
       if (error instanceof Error) {
         // Trả lỗi qua user object để controller redirect về FE với thông báo
-        done(null, { authError: error.message } as never);
+        done(null, { authError: error instanceof HttpException && error.getStatus() < 500 ? error.message : 'LOGIN_FAILED' } as never);
       } else {
         done(error as Error, false as never);
       }
