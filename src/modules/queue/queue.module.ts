@@ -26,6 +26,7 @@ import { FaceVerificationProducer } from './producers';
           password: env.REDIS_PASSWORD || undefined,
           maxRetriesPerRequest: 0,
           enableOfflineQueue: false,
+          autoResendUnfulfilledCommands: false,
           commandTimeout: 1000,
           connectTimeout: 2000
         }
