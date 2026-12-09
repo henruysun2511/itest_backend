@@ -128,10 +128,11 @@ export class ExamRegistrationRepository {
 
   async updateByExamSessionId(
     examSessionId: string,
-    data: Prisma.ExamRegistrationUpdateInput
+    data: Prisma.ExamRegistrationUpdateInput,
+    status?: ExamRegistrationStatusType
   ): Promise<Prisma.BatchPayload> {
     return await this.prisma.examRegistration.updateMany({
-      where: { examSessionId },
+      where: { examSessionId, ...(status && { status }) },
       data
     });
   }
