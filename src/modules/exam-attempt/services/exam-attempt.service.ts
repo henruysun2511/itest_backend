@@ -175,7 +175,12 @@ export class ExamAttemptService implements OnModuleInit, OnModuleDestroy {
     }
   }
 
-  async studentSubmitExam(examSessionId: string, studentId: string, userResults: Array<Record<string, unknown>>) {
+  async studentSubmitExam(
+    examSessionId: string,
+    studentId: string,
+    userResults: Array<Record<string, unknown>>,
+    timing?: { committedAt?: number }
+  ) {
     const examAttempt = await this.examAttemptRepo.findByStudentIdAndExamSessionIdWithSessionStatus(
       studentId,
       examSessionId
@@ -243,6 +248,7 @@ export class ExamAttemptService implements OnModuleInit, OnModuleDestroy {
       throw new InternalServerErrorException('Hệ thống lỗi khi nộp bài.');
     }
 
+    if (timing) timing.committedAt = Date.now();
     this.examSessionSseService.notifyStudentSubmitted(examSessionId, {
       status: ExamAttemptStatus.COMPLETED,
       studentId,
