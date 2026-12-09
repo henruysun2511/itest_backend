@@ -183,7 +183,7 @@ export class ExamRegistrationRepository {
       isAccessGranted: boolean;
     }>>`
       SELECT er.exam_registration_id AS "registrationId",
-             er.student_id AS "studentId",
+             s.student_id AS "studentId",
              er.candidate_number AS "candidateNumber",
              er.student_code AS "studentCode",
              er.full_name AS "fullName",
@@ -192,7 +192,7 @@ export class ExamRegistrationRepository {
       FROM exam_registrations er
       INNER JOIN students s ON s.student_code = er.student_code
       WHERE er.exam_session_id = ${examSessionId}
-      ${status ? Prisma.sql`AND er.status = ${status}` : Prisma.empty}
+      ${status ? Prisma.sql`AND er.status::text = ${status}` : Prisma.empty}
       ${
         search
           ? Prisma.sql`AND (er.candidate_number ILIKE ${'%' + search + '%'} OR er.student_code ILIKE ${'%' + search + '%'} OR er.full_name ILIKE ${'%' + search + '%'})`
@@ -212,7 +212,7 @@ export class ExamRegistrationRepository {
     FROM exam_registrations er
     INNER JOIN students s ON er.student_code = s.student_code
     WHERE er.exam_session_id = ${examSessionId}
-    ${status ? Prisma.sql`AND er.status = ${status}` : Prisma.empty}
+    ${status ? Prisma.sql`AND er.status::text = ${status}` : Prisma.empty}
     ${
       search
         ? Prisma.sql`AND (
