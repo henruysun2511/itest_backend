@@ -275,6 +275,7 @@ export class ExamSessionRepository {
     return await this.prisma.examSession.findUnique({
       where: { examSessionId },
       select: {
+        examSessionId: true,
         examSessionCode: true,
         date: true,
         room: true,
@@ -455,7 +456,8 @@ export class ExamSessionRepository {
       where: this.buildWhere(query),
       skip,
       take: limit,
-      orderBy: { [sortBy]: sortOrder }
+      orderBy: { [sortBy]: sortOrder },
+      include: { examSet: { select: { name: true } } }
     });
   }
 
@@ -495,7 +497,8 @@ export class ExamSessionRepository {
       },
       skip,
       take: limit,
-      orderBy: { [sortBy]: sortOrder }
+      orderBy: { [sortBy]: sortOrder },
+      include: { examSet: { select: { name: true } } }
     });
   }
 

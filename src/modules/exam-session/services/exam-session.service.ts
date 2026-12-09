@@ -97,6 +97,7 @@ export class ExamSessionService {
     }
 
     return {
+      examSessionId: examSession.examSessionId,
       examSessionCode: examSession.examSessionCode,
       date: examSession.date,
       room: examSession.room,
