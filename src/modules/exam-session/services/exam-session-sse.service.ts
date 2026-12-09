@@ -112,9 +112,23 @@ export class ExamSessionSseService {
    */
   emitEvent(event: ExamSessionEvent): void {
     const state = this.sessions.get(event.examSessionId);
-    if (!state) return;
-
-    state.subject.next({ ...event, timestamp: new Date() });
+    const current = { ...event, timestamp: new Date() };
+    state?.subject.next(current);
+    // Keep the proctor stream intact. Forward only the student's own data to
+    // individual channels, never another student's score or violation.
+    if (event.type === 'SESSION_STATUS_CHANGED' || event.type === 'TIME_WARNING') {
+      for (const [key, channel] of this.studentChannels) {
+        if (key.startsWith(event.examSessionId + ':')) channel.subject.next(current);
+      }
+    } else if (event.type === 'ATTEMPT_PAUSED' || event.type === 'ATTEMPT_RESUMED') {
+      for (const attempt of event.data?.updatedAttempts ?? []) {
+        this.emitToStudent(event.examSessionId, attempt.studentId, {
+          ...current, data: { ...event.data, updatedAttempts: [attempt] }
+        });
+      }
+    } else if (['TEACHER_COLLECTED', 'STUDENT_SUBMITTED', 'ATTEMPT_DISCONNECTED', 'STUDENT_VIOLATION'].includes(event.type) && event.data?.studentId) {
+      this.emitToStudent(event.examSessionId, event.data.studentId, current);
+    }
   }
 
   /**
@@ -269,11 +283,11 @@ export class ExamSessionSseService {
    * Gửi proctoring handle event (FORCE_SUBMIT, LOCK, ...) đến đúng student.
    * Chỉ student đó nhận, không broadcast sang student khác.
    */
-  notifySessionHandlingEvent(examSessionId: string, studentId: string, type: ProctoringHandleType): void {
+  notifySessionHandlingEvent(examSessionId: string, studentId: string, type: ProctoringHandleType, details: { reason: string; examAttemptId: string }): void {
     this.emitToStudent(examSessionId, studentId, {
       examSessionId,
       type,
-      data: null,
+      data: { studentId, ...details },
       timestamp: new Date()
     });
   }
