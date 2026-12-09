@@ -5,6 +5,7 @@ import { StudentAnswerModule } from 'modules/student-answer/student-answer.modul
 import { QuestionModule } from 'modules/question/question.module';
 import { QuestionAnswerModule } from 'modules/question-answer/question-answer.module';
 import { ExamSessionModule } from 'modules/exam-session/exam-session.module';
+import { ExamSessionTeacherModule } from 'modules/exam-session-teacher/exam-session-teacher.module';
 import { QueueModule } from 'modules/queue/queue.module';
 import { ExamModule } from 'modules/exam/exam.module';
 import { ProfileModule } from 'modules/profile/profile.module';
@@ -20,6 +21,7 @@ import { ExamAttemptRepository } from './repositories/exam-attempt.repository';
   imports: [
     forwardRef(() => ExamRegistrationModule),
     forwardRef(() => ExamSessionModule),
+    ExamSessionTeacherModule,
     ExamModule,
     ExamDraftModule,
     RedisModule,

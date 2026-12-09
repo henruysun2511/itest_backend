@@ -87,6 +87,10 @@ export class AuthService {
       }
     }
 
+    if ((account.status != null && account.status !== 'ACTIVE') || account.deletedAt) {
+      throw new UnauthorizedException('Tài khoản không hoạt động');
+    }
+
     // 2. Tạo access token & refresh token
     const roleName = await this.roleService.getRoleNameByRoleId(account.roleId);
     const isPasswordSet = Boolean(account.password);
@@ -106,6 +110,10 @@ export class AuthService {
 
   async validateUser(username: string, password: string) {
     const account = await this.accountService.findByUsername(username);
+
+    if (account && (account.status !== 'ACTIVE' || account.deletedAt)) {
+      throw new UnauthorizedException('Tài khoản không hoạt động');
+    }
 
     if (account && account.password) {
       const passwordTrue = await comparePassword(password, account.password);
@@ -140,10 +148,7 @@ export class AuthService {
       sameSite: 'none' // cross-site set 'none'
     });
 
-    return {
-      accessToken: this.jwtService.sign(payload),
-      refreshToken
-    };
+    return { accessToken: this.jwtService.sign(payload) };
   }
 
   private async generateRefreshTokenResponse(payload) {
@@ -178,6 +183,9 @@ export class AuthService {
 
       // Kiểm tra account có tồn tại không
       const account = await this.accountService.findById(payload.sub);
+      if (account && (account.status !== 'ACTIVE' || account.deletedAt)) {
+        throw new UnauthorizedException('Account is inactive');
+      }
       if (!account) throw new NotFoundException('Tài khoản không tồn tại');
 
       // Tạo accessToken mới
@@ -197,6 +205,9 @@ export class AuthService {
     } catch (err: any) {
       if (err.name === 'TokenExpiredError') {
         throw new UnauthorizedException('Token đã hết hạn');
+      }
+      if (err.name === 'JsonWebTokenError' || err.name === 'NotBeforeError') {
+        throw new UnauthorizedException('Token không hợp lệ');
       }
       throw err;
     }

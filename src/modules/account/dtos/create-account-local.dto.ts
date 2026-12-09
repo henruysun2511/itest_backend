@@ -15,5 +15,6 @@ export class CreateAccountLocalDto extends LoginLocalDto {
     example: '26A4041675'
   })
   @IsString()
+  @IsNotEmpty()
   code: string;
 }

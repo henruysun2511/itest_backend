@@ -1,4 +1,17 @@
-import { Body, Controller, Get, MessageEvent, Param, Patch, Post, Query, Req, Sse, UploadedFile } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  MessageEvent,
+  Param,
+  ParseArrayPipe,
+  Patch,
+  Post,
+  Query,
+  Req,
+  Sse,
+  UploadedFile
+} from '@nestjs/common';
 import { ResponseMessage, User } from 'common/decorators';
 import { IAccountRequest } from 'shared/interfaces';
 import { ApiBearerAuth, ApiQuery } from '@nestjs/swagger';
@@ -10,6 +23,8 @@ import { Observable, Subject } from 'rxjs';
 import { map, takeUntil } from 'rxjs/operators';
 import { ImageUploadInterceptor } from 'common/interceptors';
 import { Request } from 'express';
+import { AppConfig } from 'common/constants';
+import { ExamSessionTeacherService } from 'modules/exam-session-teacher/services/exam-session-teacher.service';
 import requestIp from 'request-ip';
 
 import { ExamSessionService } from '../services/exam-session.service';
@@ -29,7 +44,8 @@ import { ChangeExamSessionStatusDto } from '../dtos/change-status.dto';
 export class ExamSessionController {
   constructor(
     private readonly examSessionService: ExamSessionService,
-    private readonly examSessionSseService: ExamSessionSseService
+    private readonly examSessionSseService: ExamSessionSseService,
+    private readonly examSessionTeacherService: ExamSessionTeacherService
   ) {}
 
   @SwaggerDoc({
@@ -190,7 +206,10 @@ export class ExamSessionController {
   })
   @Post('bulk')
   @ResponseMessage('Thêm danh sách ca thi thành công')
-  async createMany(@Body() dto: CreateExamSessionDto[], @User() account: IAccountRequest) {
+  async createMany(
+    @Body(new ParseArrayPipe({ items: CreateExamSessionDto, whitelist: true })) dto: CreateExamSessionDto[],
+    @User() account: IAccountRequest
+  ) {
     return this.examSessionService.createMany(dto, account.accountId);
   }
 
@@ -202,7 +221,10 @@ export class ExamSessionController {
 
   @Post(':examSessionId/close')
   @ResponseMessage('Đóng ca thi thành công')
-  async closeExamSession(@Param('examSessionId') examSessionId: string) {
+  async closeExamSession(@Param('examSessionId') examSessionId: string, @User() account: IAccountRequest) {
+    if (account.roleName === AppConfig.ROLE.TEACHER) {
+      await this.examSessionTeacherService.validateNotFinishedInvigilatorAssignment(examSessionId, account.accountId);
+    }
     return this.examSessionService.closeExamSession(examSessionId);
   }
 
@@ -234,7 +256,14 @@ export class ExamSessionController {
     bodyType: SetPauseStateDto
   })
   @Patch(':examSessionId/pause-state')
-  async setPauseState(@Param('examSessionId') examSessionId: string, @Body() dto: SetPauseStateDto) {
+  async setPauseState(
+    @Param('examSessionId') examSessionId: string,
+    @Body() dto: SetPauseStateDto,
+    @User() account: IAccountRequest
+  ) {
+    if (account.roleName === AppConfig.ROLE.TEACHER) {
+      await this.examSessionTeacherService.validateNotFinishedInvigilatorAssignment(examSessionId, account.accountId);
+    }
     return this.examSessionService.setPauseState(examSessionId, dto.isPaused);
   }
 

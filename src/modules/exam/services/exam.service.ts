@@ -62,6 +62,51 @@ export class ExamService {
     });
   }
 
+  private validatePartIndex(part: ParsedPart): void {
+    if (!Number.isInteger(part?.partIndex) || part.partIndex < 1) {
+      throw new BadRequestException(SAFE_MESSAGES.INVALID_EXAM_STRUCTURE);
+    }
+  }
+
+  private assertQuestionType(questionType: unknown): asserts questionType is QuestionType {
+    if (!Object.values(QuestionType).includes(questionType as QuestionType)) {
+      throw new BadRequestException(SAFE_MESSAGES.INVALID_EXAM_STRUCTURE);
+    }
+  }
+
+  private validateQuestions(part: ParsedPart): void {
+    const questions = Array.isArray(part?.questions) ? part.questions : [];
+
+    for (const question of questions) {
+      if (typeof question?.questionText !== 'string' || question.questionText.trim().length === 0) {
+        throw new BadRequestException(SAFE_MESSAGES.INVALID_EXAM_STRUCTURE);
+      }
+
+      if (question?.questionType === undefined || question.questionType === null) {
+        throw new BadRequestException(SAFE_MESSAGES.INVALID_EXAM_STRUCTURE);
+      }
+      this.assertQuestionType(question.questionType);
+
+      if (question?.options !== undefined && question.options !== null) {
+        if (!Array.isArray(question.options)) {
+          throw new BadRequestException(SAFE_MESSAGES.INVALID_EXAM_STRUCTURE);
+        }
+
+        for (const option of question.options) {
+          if (
+            !option ||
+            typeof option.label !== 'string' ||
+            option.label.trim().length === 0 ||
+            typeof option.text !== 'string' ||
+            option.text.trim().length === 0
+          ) {
+            throw new BadRequestException(SAFE_MESSAGES.INVALID_EXAM_STRUCTURE);
+          }
+        }
+      }
+    }
+  }
+
   async create(examDto: CreateExamDto, createdBy: string) {
     const { answers, parsedJson, examData } = this.extractExamFields(examDto);
     const status = await this.resolveExamStatus(createdBy);
@@ -87,7 +132,17 @@ export class ExamService {
 
   private extractExamFields(examDto: CreateExamDto) {
     const { answers, parsedJson, ...examData } = examDto;
-    return { answers, parsedJson, examData };
+    const containsEssay = Array.isArray(parsedJson?.parts)
+      && parsedJson.parts.some((part) =>
+        Array.isArray(part?.questions)
+        && part.questions.some((question) => question?.questionType === QuestionType.ESSAY)
+      );
+
+    return {
+      answers,
+      parsedJson,
+      examData: { ...examData, hasEssay: examData.hasEssay === true || containsEssay }
+    };
   }
 
   private async resolveExamStatus(accountId: string): Promise<ExamStatus> {
@@ -117,7 +172,11 @@ export class ExamService {
     const parts = Array.isArray(parsedJson?.parts) ? parsedJson.parts : [];
     if (!parts.length) throw new BadRequestException(SAFE_MESSAGES.INVALID_EXAM_STRUCTURE);
 
-    parts.forEach((part) => this.validatePart(part));
+    parts.forEach((part) => {
+      this.validatePartIndex(part);
+      this.validatePart(part);
+      this.validateQuestions(part);
+    });
 
     const questionIdMap = new Map<string, string>();
 
@@ -149,7 +208,7 @@ export class ExamService {
 
     if (questionGroups.length === 0) {
       // Không có group → tạo 1 default group, gom tất cả questions vào đó
-      await this.insertPartWithDefaultGroup(tx, createdPart.partId, safePartIndex, questions, questionIdMap);
+      await this.insertPartWithDefaultGroup(tx, createdPart.partId, safePartIndex, questions, questionIdMap, part?.questionType);
     } else {
       const createdGroups = await this.insertQuestionGroups(tx, createdPart.partId, questionGroups);
       await this.insertQuestions(tx, part, safePartIndex, questionGroups, questionMap, createdGroups, questionIdMap);
@@ -161,7 +220,8 @@ export class ExamService {
     partId: string,
     safePartIndex: number,
     questions: any[],
-    questionIdMap: Map<string, string>
+    questionIdMap: Map<string, string>,
+    defaultQuestionType?: string
   ): Promise<void> {
     if (questions.length === 0) return;
 
@@ -169,20 +229,17 @@ export class ExamService {
       data: { partId, instruction: '', groupIndex: 1 }
     });
 
-    const validTypes = new Set(Object.values(QuestionType));
-
     const allQuestionsData = questions.map((question) => {
       const qIndex = Number(question?.questionIndex ?? question?.questionNumber ?? 0);
-      const rawType = question?.questionType ?? '';
+      const rawType = question?.questionType ?? defaultQuestionType;
+      this.assertQuestionType(rawType);
 
       return {
         groupId: defaultGroup.groupId,
         questionNumber: qIndex,
         content: question?.questionText ?? '',
         options: (Array.isArray(question?.options) ? question.options : []) as Prisma.InputJsonValue,
-        questionType: validTypes.has(rawType as QuestionType)
-          ? (rawType as QuestionType)
-          : QuestionType.MULTIPLE_CHOICE,
+        questionType: rawType as QuestionType,
         _partIndex: safePartIndex,
         _questionIndex: qIndex
       };
@@ -210,6 +267,7 @@ export class ExamService {
           data: {
             partId,
             instruction: group?.groupInstruction ?? '',
+            mediaUrls: (Array.isArray(group?.mediaPlaceholders) ? group.mediaPlaceholders : []) as string[],
             groupIndex: this.safePositiveInt(idx + 1, idx + 1)
           }
         })
@@ -226,21 +284,18 @@ export class ExamService {
     createdGroups: { groupId: string }[],
     questionIdMap: Map<string, string>
   ): Promise<void> {
-    const validTypes = new Set(Object.values(QuestionType));
-
     const allQuestionsData = questionGroups.flatMap((group, groupIdx) =>
       (Array.isArray(group?.questionIndices) ? group.questionIndices : []).map((qIndex: number) => {
         const question = questionMap.get(qIndex)!;
-        const rawType = question?.questionType ?? part?.questionType ?? '';
+        const rawType = question?.questionType ?? part?.questionType;
+        this.assertQuestionType(rawType);
 
         return {
           groupId: createdGroups[groupIdx].groupId,
           questionNumber: qIndex,
           content: question?.questionText ?? '',
           options: (Array.isArray(question?.options) ? question.options : []) as Prisma.InputJsonValue,
-          questionType: validTypes.has(rawType as QuestionType)
-            ? (rawType as QuestionType)
-            : QuestionType.MULTIPLE_CHOICE,
+          questionType: rawType as QuestionType,
           _partIndex: safePartIndex,
           _questionIndex: qIndex
         };
@@ -300,7 +355,7 @@ export class ExamService {
 
   private safePositiveInt(value: unknown, fallback: number): number {
     const n = Number(value);
-    return Number.isFinite(n) && n > 0 ? n : fallback;
+    return Number.isInteger(n) && n > 0 ? n : fallback;
   }
 
   async getExamsByExamSetId(examSetId: string) {

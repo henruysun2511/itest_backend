@@ -36,7 +36,8 @@ import {
   CreateExamSessionDto,
   ExamSessionCompactSearchDto,
   ExamSessionSearchDto,
-  JoinExamSessionContextDto
+  JoinExamSessionContextDto,
+  TeacherExamSessionSearchDto
 } from '../dtos';
 import { ChangeExamSessionStatusDto } from '../dtos/change-status.dto';
 import { ExamSessionRepository } from '../repositories/exam-session.repository';
@@ -146,7 +147,7 @@ export class ExamSessionService {
     }
   }
 
-  async findTeacherSessions(user: { accountId: string; numberCode?: string }, query: ExamSessionSearchDto) {
+  async findTeacherSessions(user: { accountId: string; numberCode?: string }, query: TeacherExamSessionSearchDto) {
     const resolvedTeacherId = (await this.teacherService.getIdByAccountId(user.accountId)) ?? user.numberCode;
 
     if (!resolvedTeacherId) {
@@ -201,6 +202,24 @@ export class ExamSessionService {
 
     const { teacherIds, ...examSessionData } = examSessionDto;
     const uniqueTeacherIds = Array.isArray(teacherIds) ? Array.from(new Set(teacherIds)) : [];
+
+    if (uniqueTeacherIds.length > 0) {
+      const start = new Date(examSessionData.date);
+      const end = new Date(start.getTime() + examSessionData.duration * 60_000);
+      const existingAssignments = await this.prisma.examSessionTeacher.findMany({
+        where: {
+          teacherId: { in: uniqueTeacherIds },
+          examSession: { date: { gte: new Date(start.getTime() - 24 * 60 * 60_000), lte: end } }
+        },
+        select: { teacherId: true, examSession: { select: { date: true, duration: true } } }
+      });
+      const overlap = existingAssignments.find(({ examSession }) => {
+        const existingStart = examSession.date.getTime();
+        const existingEnd = existingStart + examSession.duration * 60_000;
+        return existingStart < end.getTime() && start.getTime() < existingEnd;
+      });
+      if (overlap) throw new BadRequestException('Giáo viên đã được phân công coi ca thi cùng thời gian');
+    }
 
     return await this.prisma.$transaction(async (tx) => {
       const examSession = await tx.examSession.create({
@@ -363,6 +382,10 @@ export class ExamSessionService {
   async changeStatus(examSessionId: string, examSessionDto: ChangeExamSessionStatusDto) {
     const status = examSessionDto.status as unknown as PrismaExamSessionStatus;
     const current = await this.examSessionRepo.findStatusById(examSessionId);
+    if (current === PrismaExamSessionStatus.IN_PROGRESS && status === current) {
+      this.sseService.notifySessionStatusChanged(examSessionId, status);
+      return this.examSessionRepo.findById(examSessionId);
+    }
     const allowed: Partial<Record<PrismaExamSessionStatus, PrismaExamSessionStatus[]>> = {
       [PrismaExamSessionStatus.NOT_STARTED]: [PrismaExamSessionStatus.IN_PROGRESS],
       [PrismaExamSessionStatus.IN_PROGRESS]: [PrismaExamSessionStatus.PAUSE],
@@ -450,6 +473,7 @@ export class ExamSessionService {
 
     // Đóng các kết nối
     this.sseService.closeSession(examSessionId);
+    this.sseService.closeAllStudentChannels?.(examSessionId);
   }
 
   async ensureExamSessionStatus(examSessionId: string, status: PrismaExamSessionStatus) {
@@ -511,6 +535,9 @@ export class ExamSessionService {
 
     if (examSession.isLocked && !examAttempt) {
       throw new BadRequestException('Ca thi đã bị khóa');
+    }
+    if (!examAttempt && !examSession.examDetail) {
+      throw new BadRequestException('Bộ đề thi không có đề khả dụng');
     }
 
     // Nếu yêu cầu xác thực khuôn mặt
@@ -615,12 +642,13 @@ export class ExamSessionService {
     examSession: any,
     studentCode: string
   ) {
+    const canonicalParts = JSON.parse(JSON.stringify(examSession.examDetail.parts));
     const examVariants = ExamShuffleHelper.generateExamVariants(
       examSession.examDetail.parts,
       examSession.examDetail.examCodes
     );
     // Random lấy 1 đề trong mảng examVariants
-    if (Array.isArray(examVariants) && examVariants.length > 0) {
+    if (Array.isArray(examVariants) && examVariants.length > 0 && examVariants.some((variant: any) => variant.examCode)) {
       const randomIndex = Math.floor(Math.random() * examVariants.length);
       examSession.examDetail = examVariants[randomIndex];
       // Tạo participant
@@ -631,6 +659,11 @@ export class ExamSessionService {
         examCode: examVariants[randomIndex].examCode,
         ip
       });
+      examSession.examDetail = {
+        ...examSession.examDetail,
+        ...examVariants[randomIndex],
+        parts: ExamShuffleHelper.shuffleExam(canonicalParts, examAttempt.examAttemptId)
+      };
       this.sseService.emitEvent({
         examSessionId,
         type: 'STUDENT_JOINED',
@@ -656,7 +689,8 @@ export class ExamSessionService {
   ) {
     // ✅ Lấy đúng examDetail theo examId đã lưu
     const examDetail = examSession.examSet?.exams?.find((exam: any) => exam.examId === examIdOld) ?? null;
-    const examDetailFinal = ExamShuffleHelper.shuffleExam(examDetail.parts, examCode);
+    if (!examDetail || !examCode) throw new BadRequestException('Đề thi không còn khả dụng');
+    const examDetailFinal = { ...examDetail, examCode, parts: ExamShuffleHelper.shuffleExam(examDetail.parts, examAttemptId) };
 
     const [, cachedSubmission] = await Promise.all([
       this.examAttemptService.update(examAttemptId, {
@@ -728,7 +762,7 @@ export class ExamSessionService {
                 END,
             status = 'PAUSE'
           WHERE exam_session_id = ${examSessionId}
-            AND status <> 'COMPLETED'
+            AND status IN ('IN_PROGRESS', 'DISCONNECTED')
           RETURNING
             student_id AS "studentId",
             consumed_time AS "consumedTime"
@@ -774,7 +808,7 @@ export class ExamSessionService {
             status = 'IN_PROGRESS',
             last_resumed_at = ${now}::timestamptz
           WHERE exam_session_id = ${examSessionId}
-            AND status <> 'COMPLETED'
+            AND status = 'PAUSE'
           RETURNING
             student_id AS "studentId",
             consumed_time AS "consumedTime"

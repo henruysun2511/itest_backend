@@ -16,12 +16,16 @@ export class RoleRepository {
     return await this.prisma.role.update({ where: { roleId }, data });
   }
 
-  async findById(roleId: string): Promise<Role | null> {
-    return await this.prisma.role.findUnique({ where: { roleId } });
+  async findById(roleId: string): Promise<(Role & { _count: { accounts: number } }) | null> {
+    return await this.prisma.role.findUnique({
+      where: { roleId },
+      include: { _count: { select: { accounts: true } } }
+    });
   }
 
   async findAll(): Promise<Role[]> {
     return await this.prisma.role.findMany({
+      where: { deletedAt: null },
       orderBy: { createdAt: 'desc' }
     });
   }
@@ -35,9 +39,9 @@ export class RoleRepository {
 
   async findRoleIdByName(roleName: string): Promise<string | null> {
     const role = await this.prisma.role.findUnique({
-      where: { roleName }
+      where: { roleName, deletedAt: null }
     });
-    return role ? role.roleId : null; // Trả về ID nếu tìm thấy, ngược lại trả null
+    return role && !role.deletedAt ? role.roleId : null;
   }
 
   async findRoleNameByRoleId(roleId): Promise<string | null> {

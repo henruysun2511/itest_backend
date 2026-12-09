@@ -1,7 +1,7 @@
 import { ApiProperty } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import { Transform } from 'class-transformer';
-import { ArrayNotEmpty, IsArray, IsNotEmpty, IsNumber, IsOptional, IsString } from 'class-validator';
+import { ArrayNotEmpty, IsArray, IsNotEmpty, IsNumber, IsOptional, IsString, Min } from 'class-validator';
 
 export class QuestionAnswerItemDto {
   @ApiProperty({ example: 1 })
@@ -16,7 +16,9 @@ export class QuestionAnswerItemDto {
   correctAnswer: string[];
 
   @ApiProperty({ example: 1 })
+  @IsNumber()
   @IsNotEmpty()
+  @Min(0)
   points: number;
 
   @IsNumber()

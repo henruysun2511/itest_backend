@@ -1,4 +1,4 @@
-import { Body, Controller, Get, HttpCode, Param, Patch, Post, Query, Req, UploadedFile } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Optional, Param, Patch, Post, Query, Req, UploadedFile } from '@nestjs/common';
 import { ResponseMessage, User } from 'common/decorators';
 import { ApiBearerAuth, ApiBody, ApiConsumes, ApiQuery } from '@nestjs/swagger';
 import { SwaggerDoc } from 'common/swagger';
@@ -9,6 +9,8 @@ import { ImageUploadInterceptor } from 'common/interceptors';
 
 import { VerifyFacePeriodicallyDto } from '../dtos/verify-face-periodically.dto';
 import { ExamAttemptService } from '../services/exam-attempt.service';
+import { ExamSessionTeacherService } from 'modules/exam-session-teacher/services/exam-session-teacher.service';
+import { AppConfig } from 'common/constants';
 import {
   EnableRetakePermissionDto,
   ForceSubmitSelectedDto,
@@ -23,7 +25,10 @@ import {
 @ApiBearerAuth()
 @Controller('exam-attempts')
 export class ExamAttemptController {
-  constructor(private readonly examAttemptService: ExamAttemptService) {}
+  constructor(
+    private readonly examAttemptService: ExamAttemptService,
+    @Optional() private readonly examSessionTeacherService?: ExamSessionTeacherService
+  ) {}
 
   @SwaggerDoc({
     summary: 'Get exam attempts by exam session',
@@ -38,8 +43,12 @@ export class ExamAttemptController {
   @ResponseMessage('Lấy danh sách lượt thi theo ca thi thành công')
   async findManyByExamSessionId(
     @Param('examSessionId') examSessionId: string,
-    @Query() query: ExamAttemptBySessionSearchDto
+    @Query() query: ExamAttemptBySessionSearchDto,
+    @User() account: IAccountRequest
   ) {
+    if (account.roleName === AppConfig.ROLE.TEACHER) {
+      await this.examSessionTeacherService?.validateNotFinishedInvigilatorAssignment(examSessionId, account.accountId);
+    }
     return this.examAttemptService.findManyByExamSessionId(examSessionId, query);
   }
 

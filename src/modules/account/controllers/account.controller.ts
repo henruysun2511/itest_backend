@@ -75,16 +75,6 @@ export class AccountController {
     return this.accountService.createByLocal(account, dto);
   }
 
-  @Post(':examSessionId')
-  @ResponseMessage('Tạo tài khoản thành công')
-  async createInExamSession(
-    @User() account: IAccountRequest,
-    @Param('examSessionId') examSessionId: string,
-    @Body() dto: CreateAccountLocalDto
-  ) {
-    return this.accountService.createByLocal(account, dto, examSessionId);
-  }
-
   @SwaggerDoc({
     summary: 'Create Accounts',
     bodyType: CreateAccountLocalBulkDto,
@@ -94,6 +84,16 @@ export class AccountController {
   @ResponseMessage('Tạo danh sách tài khoản thành công')
   async createMany(@Body() dto: CreateAccountLocalBulkDto) {
     return this.accountService.createManyByLocalSameRole(dto);
+  }
+
+  @Post(':examSessionId')
+  @ResponseMessage('Tạo tài khoản thành công')
+  async createInExamSession(
+    @User() account: IAccountRequest,
+    @Param('examSessionId') examSessionId: string,
+    @Body() dto: CreateAccountLocalDto
+  ) {
+    return this.accountService.createByLocal(account, dto, examSessionId);
   }
 
   @SwaggerDoc({

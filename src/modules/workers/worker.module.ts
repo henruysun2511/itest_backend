@@ -5,6 +5,7 @@ import { FaceVerificationModule } from 'modules/face-verification/face-verificat
 import { FraudDetailModule } from 'modules/fraud-detail/fraud-detail.module';
 import { ProfileModule } from 'modules/profile/profile.module';
 import { QueueModule } from 'modules/queue/queue.module';
+import { FaceVerificationProcessor } from './face-verification.processor';
 
 @Module({
   imports: [
@@ -15,6 +16,6 @@ import { QueueModule } from 'modules/queue/queue.module';
     FraudDetailModule,
     ExamAttemptModule
   ],
-  providers: []
+  providers: [FaceVerificationProcessor]
 })
 export class WorkerModule {}

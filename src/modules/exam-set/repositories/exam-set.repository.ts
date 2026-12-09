@@ -72,6 +72,7 @@ export class ExamSetRepository {
     const { search } = query;
 
     return {
+      deletedAt: null,
       ...(search && {
         OR: [{ name: { contains: search, mode: 'insensitive' } }]
       })

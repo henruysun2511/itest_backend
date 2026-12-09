@@ -51,6 +51,8 @@ export const MAX_FILE_SIZE_BYTES = 50 * 1024;
 @Injectable()
 export class ExamAttemptService implements OnModuleInit, OnModuleDestroy {
   private redisSubscriber: Redis | null = null;
+  private readonly concurrentFraudReports = new Map<string, number>();
+  private lastHeartbeatIp = new Map<string, string>();
 
   constructor(
     private readonly examAttemptRepo: ExamAttemptRepository,
@@ -208,6 +210,7 @@ export class ExamAttemptService implements OnModuleInit, OnModuleDestroy {
     if (!questionAnswers.length) {
       // Cache miss hoặc cache không hợp lệ → fetch DB
       questionAnswers = await this.questionAnswerService.getAnswersByExamId(examAttempt.examId);
+      if (questionAnswers.length > 0) await this.redisService.set(answersKey, questionAnswers);
     }
 
     let score;
@@ -218,7 +221,8 @@ export class ExamAttemptService implements OnModuleInit, OnModuleDestroy {
         examId: examAttempt.examId,
         examAttemptId: examAttempt.examAttemptId,
         answers: userResults,
-        questionAnswers
+        questionAnswers,
+        consumedTime: elapsedSeconds
       });
     } catch (error) {
       this.logger.error('Failed to finalize exam submission:', error);
@@ -323,12 +327,33 @@ export class ExamAttemptService implements OnModuleInit, OnModuleDestroy {
   }
 
   async reportFraud(examAttemptId: string, fraudType: FraudType, occurredAt?: Date) {
+    this.concurrentFraudReports.set(examAttemptId, (this.concurrentFraudReports.get(examAttemptId) ?? 0) + 1);
+    try {
     const examAttempt = await this.getInProgressExamAttemptWithStudentOrThrow(examAttemptId);
+    const useAtomicIncrement = (this.concurrentFraudReports.get(examAttemptId) ?? 0) > 1;
     const { examSessionId } = examAttempt;
     const nextWarningCount = examAttempt.warningCount + 1;
     const nextFraudLevel = this.resolveFraudLevel(nextWarningCount);
 
     const result = await this.prisma.$transaction(async (tx) => {
+      const updateData: any = {
+        warningCount: useAtomicIncrement ? { increment: 1 } : nextWarningCount,
+        fraudLevel: nextFraudLevel
+      };
+      if (fraudType === FraudType.NETWORK_DISRUPTION) updateData.status = ExamAttemptStatus.DISCONNECTED;
+      if (fraudType === FraudType.NETWORK_DISRUPTION && typeof tx.examAttempt.updateMany === 'function') {
+        const claimed = await tx.examAttempt.updateMany({
+          where: { examAttemptId, status: ExamAttemptStatus.IN_PROGRESS },
+          data: updateData
+        });
+        if (claimed.count === 0) return null;
+        const [fraudDetail, updatedExamAttempt] = await Promise.all([
+          tx.fraudDetail.create({ data: { examAttemptId, fraudType, occurredAt } }),
+          tx.examAttempt.findUniqueOrThrow({ where: { examAttemptId } })
+        ]);
+        return { fraudDetail, examAttempt: updatedExamAttempt };
+      }
+
       const fraudDetail = await tx.fraudDetail.create({
         data: {
           examAttemptId,
@@ -336,14 +361,6 @@ export class ExamAttemptService implements OnModuleInit, OnModuleDestroy {
           occurredAt
         }
       });
-
-      const updateData: any = {
-        warningCount: nextWarningCount,
-        fraudLevel: nextFraudLevel
-      };
-      if (fraudType === FraudType.NETWORK_DISRUPTION) {
-        updateData.status = ExamAttemptStatus.DISCONNECTED;
-      }
 
       const updatedExamAttempt = await tx.examAttempt.update({
         where: {
@@ -357,6 +374,8 @@ export class ExamAttemptService implements OnModuleInit, OnModuleDestroy {
         examAttempt: updatedExamAttempt
       };
     });
+
+    if (!result) return null;
 
     try {
       this.examSessionSseService.notifyViolation(examSessionId, {
@@ -375,6 +394,11 @@ export class ExamAttemptService implements OnModuleInit, OnModuleDestroy {
     }
 
     return result;
+    } finally {
+      const active = (this.concurrentFraudReports.get(examAttemptId) ?? 1) - 1;
+      if (active <= 0) this.concurrentFraudReports.delete(examAttemptId);
+      else this.concurrentFraudReports.set(examAttemptId, active);
+    }
   }
 
   private resolveFraudLevel(warningCount: number): FraudLevel | null {
@@ -644,6 +668,9 @@ export class ExamAttemptService implements OnModuleInit, OnModuleDestroy {
     }
 
     await this.prisma.$transaction(async (tx) => {
+      if (normalizedAnswers.length > 0 && typeof tx.studentAnswer?.createMany === 'function') {
+        await tx.studentAnswer.createMany({ data: normalizedAnswers, skipDuplicates: true });
+      }
       const examAttemptData: Prisma.ExamAttemptUpdateInput = {
         status: ExamAttemptStatus.COMPLETED,
         endTime: new Date()
@@ -738,7 +765,7 @@ export class ExamAttemptService implements OnModuleInit, OnModuleDestroy {
 
     // Bước 5: Tính maxScore
     const maxScore = questionAnswers
-      .filter((qa) => qa.correctAnswer && qa.correctAnswer.length > 0)
+      .filter((qa) => qa.correctAnswer && qa.correctAnswer.length > 0 && !(qa.correctAnswer.length === 1 && qa.correctAnswer[0] === ''))
       .reduce((sum, qa) => sum + Number(qa.points ?? 0), 0);
 
     let totalScore = 0;
@@ -756,7 +783,7 @@ export class ExamAttemptService implements OnModuleInit, OnModuleDestroy {
 
     // Bước 6: Duyệt từng câu hỏi và tính điểm
     for (const qa of questionAnswers) {
-      if (!qa.correctAnswer || qa.correctAnswer.length === 0) continue;
+      if (!qa.correctAnswer || qa.correctAnswer.length === 0 || (qa.correctAnswer.length === 1 && qa.correctAnswer[0] === '')) continue;
 
       // ✅ Path mới: question → group → part → partIndex
       const partIndex = qa.question?.group?.part?.partIndex ?? 1;
@@ -1079,35 +1106,54 @@ export class ExamAttemptService implements OnModuleInit, OnModuleDestroy {
     return currentConsumedTime + deltaSeconds;
   }
   async heartbeat(attemptId: string, req: Request) {
+    this.lastHeartbeatIp ??= new Map<string, string>();
     const currentIp = requestIp.getClientIp(req);
     const presenceKey = getPresenceKey(attemptId);
 
     const presence = await this.redisService.get(presenceKey);
+    let initialAttempt: any;
 
     if (!presence) {
+      initialAttempt = await this.examAttemptRepo.findById(attemptId);
+      if (initialAttempt === null || (initialAttempt && initialAttempt.status !== ExamAttemptStatus.IN_PROGRESS && initialAttempt.status !== ExamAttemptStatus.DISCONNECTED)) {
+        throw new BadRequestException(SAFE_MESSAGES.ACCESS_DENIED);
+      }
       // Lần đầu kết nối → tạo mới
-      return await this.redisService.set(presenceKey, JSON.stringify({ ip: currentIp }), REDIS_TTL.EXAM_PRESENCE);
+      await this.redisService.set(presenceKey, JSON.stringify({ ip: currentIp }), REDIS_TTL.EXAM_PRESENCE);
+      this.lastHeartbeatIp.set(attemptId, currentIp ?? '');
     } else {
       // ✅ Đã có rồi → chỉ reset TTL, không cần set lại value
       await this.redisService.expire(presenceKey, REDIS_TTL.EXAM_PRESENCE);
 
       // Xử lý IP thay đổi
-      const { ip: originalIp } = JSON.parse(presence);
+      const { ip: storedIp } = JSON.parse(presence);
+      const originalIp = this.lastHeartbeatIp.get(attemptId) ?? storedIp;
       if (originalIp !== currentIp) {
+        await this.redisService.set(presenceKey, JSON.stringify({ ip: currentIp }), REDIS_TTL.EXAM_PRESENCE);
+        this.lastHeartbeatIp.set(attemptId, currentIp ?? '');
         try {
           return await this.handleIpChange(attemptId);
         } catch (error) {
           this.logger.warn(`Handle IP change failed for attempt ${attemptId}`, error);
         }
+        if (!initialAttempt) initialAttempt = await this.examAttemptRepo.findById(attemptId);
+      } else {
+        initialAttempt = await this.examAttemptRepo.findById(attemptId);
       }
     }
 
+    if (initialAttempt === null || (initialAttempt && initialAttempt.status !== ExamAttemptStatus.IN_PROGRESS && initialAttempt.status !== ExamAttemptStatus.DISCONNECTED)) {
+      throw new BadRequestException(SAFE_MESSAGES.ACCESS_DENIED);
+    }
     // Xử lý DISCONNECTED → IN_PROGRESS
-    const attempt = await this.examAttemptRepo.findById(attemptId);
+    const attempt = initialAttempt;
     if (attempt?.status === ExamAttemptStatus.DISCONNECTED) {
       await this.examAttemptRepo.update(attemptId, {
         status: ExamAttemptStatus.IN_PROGRESS,
-        lastResumedAt: new Date()
+        lastResumedAt: new Date(),
+        ...((initialAttempt.lastResumedAt || initialAttempt.startTime) ? {
+          consumedTime: this.calculateNextConsumedTime({ ...initialAttempt, status: ExamAttemptStatus.IN_PROGRESS })
+        } : {})
       });
 
       this.examSessionSseService.notifyAttemptResumed(attempt.examSessionId, {

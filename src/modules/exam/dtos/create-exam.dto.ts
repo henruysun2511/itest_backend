@@ -7,8 +7,10 @@ import {
   IsUUID,
   ValidateNested,
   IsArray,
+  ArrayNotEmpty,
   IsBoolean,
-  IsOptional
+  IsOptional,
+  Matches
 } from 'class-validator';
 import { QuestionAnswerItemDto } from 'modules/question-answer/dtos';
 
@@ -73,9 +75,11 @@ export class CreateExamDto {
   examSetId: string;
 
   @IsArray()
+  @ArrayNotEmpty()
   @IsNotEmpty()
   @IsString({ each: true })
   @IsNotEmpty({ each: true })
+  @Matches(/\S/, { each: true })
   examCodes: string[];
 
   @ApiProperty({

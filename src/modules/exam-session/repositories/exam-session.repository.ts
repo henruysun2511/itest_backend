@@ -3,7 +3,12 @@ import { PrismaService } from 'modules/prisma/prisma.service';
 import { ExamSession, Prisma } from 'generated/prisma/client';
 import { ExamSessionStatus, ExamSessionStatus as PrismaExamSessionStatus } from 'generated/prisma/enums';
 
-import { CreateExamSessionDto, ExamSessionCompactSearchDto, ExamSessionSearchDto } from '../dtos';
+import {
+  CreateExamSessionDto,
+  ExamSessionCompactSearchDto,
+  ExamSessionSearchDto,
+  TeacherExamSessionSearchDto
+} from '../dtos';
 
 @Injectable()
 export class ExamSessionRepository {
@@ -379,6 +384,7 @@ export class ExamSessionRepository {
                         groupId: true,
                         groupIndex: true,
                         instruction: true,
+                        mediaUrls: true,
                         questions: {
                           orderBy: { questionNumber: 'asc' },
                           select: {
@@ -466,7 +472,7 @@ export class ExamSessionRepository {
     });
   }
 
-  async findManyByTeacherId(teacherId: string, query: ExamSessionSearchDto) {
+  async findManyByTeacherId(teacherId: string, query: ExamSessionSearchDto | TeacherExamSessionSearchDto) {
     const { skip, limit, sortBy, sortOrder } = query;
 
     return this.prisma.examSession.findMany({
@@ -474,6 +480,7 @@ export class ExamSessionRepository {
         ...this.buildWhere(query),
         examSet: {
           course: {
+            ...('courseId' in query && query.courseId ? { courseId: query.courseId } : {}),
             teacherCourses: {
               some: {
                 teacherId
@@ -500,12 +507,13 @@ export class ExamSessionRepository {
     });
   }
 
-  async countByTeacherId(teacherId: string, query: ExamSessionSearchDto): Promise<number> {
+  async countByTeacherId(teacherId: string, query: ExamSessionSearchDto | TeacherExamSessionSearchDto): Promise<number> {
     return this.prisma.examSession.count({
       where: {
         ...this.buildWhere(query),
         examSet: {
           course: {
+            ...('courseId' in query && query.courseId ? { courseId: query.courseId } : {}),
             teacherCourses: {
               some: {
                 teacherId

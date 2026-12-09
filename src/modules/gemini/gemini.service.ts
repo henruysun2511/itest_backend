@@ -407,6 +407,19 @@ export class GeminiService {
   }
 
   private postProcessPayload(payload: unknown): unknown {
+    if (!this.isParsedExamLike(payload) || payload.parts.length === 0) {
+      throw new BadRequestException('Gemini returned an invalid exam structure');
+    }
+
+    for (const part of payload.parts) {
+      if (!part || typeof part !== 'object' || !Array.isArray(part.questions)) {
+        throw new BadRequestException('Gemini returned an invalid exam structure');
+      }
+      if (part.questionGroups !== undefined && !Array.isArray(part.questionGroups)) {
+        throw new BadRequestException('Gemini returned an invalid exam structure');
+      }
+    }
+
     const normalized = this.normalizeSharedInstructions(payload);
     const indexed = this.normalizeQuestionIndices(normalized);
     return this.fixOrphanQuestions(indexed); // ← thêm bước này
@@ -526,8 +539,15 @@ export class GeminiService {
     return `${normalized}\n${instruction}`;
   }
 
-  private isParsedExamLike(payload: unknown): payload is ParsedExamLike {
-    return typeof payload === 'object' && payload !== null && 'parts' in payload;
+  private isParsedExamLike(
+    payload: unknown
+  ): payload is ParsedExamLike & { hasParts: boolean; parts: ParsedPartLike[] } {
+    if (typeof payload !== 'object' || payload === null || !('hasParts' in payload) || !('parts' in payload)) {
+      return false;
+    }
+
+    const exam = payload as ParsedExamLike;
+    return typeof exam.hasParts === 'boolean' && Array.isArray(exam.parts);
   }
 
   /**

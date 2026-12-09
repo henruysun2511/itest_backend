@@ -20,7 +20,7 @@ export const AppConfig = {
   DOMAIN: {
     FE: '',
     BE: 'http://localhost:3000',
-    API_PY: 'http://0.0.0.0:8000'
+    API_PY: process.env.API_PY || 'http://localhost:8000'
   },
   PASSWORD: {
     MIN_LENGTH: 6,

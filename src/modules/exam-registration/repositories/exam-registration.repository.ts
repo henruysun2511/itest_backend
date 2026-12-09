@@ -2,7 +2,6 @@ import { Injectable } from '@nestjs/common';
 import { ExamRegistration, Prisma } from 'generated/prisma/client';
 import { ExamRegistrationStatusType, ExamSessionStatus } from 'generated/prisma/enums';
 import { PrismaService } from 'modules/prisma/prisma.service';
-import { SortOrder } from 'common/enums';
 
 import { CreateExamRegistrationDto } from '../dtos';
 import { ExamRegistrationSearchDto } from '../dtos/exam-registration-search.dto';
@@ -38,6 +37,13 @@ export class ExamRegistrationRepository {
           examSessionId
         }
       }
+    });
+  }
+
+  async findExamAttemptByStudentCodeAndSessionId(examSessionId: string, studentCode: string) {
+    return this.prisma.examAttempt.findFirst({
+      where: { examSessionId, student: { studentCode } },
+      select: { examAttemptId: true, status: true }
     });
   }
 
@@ -162,37 +168,33 @@ export class ExamRegistrationRepository {
       fullName: string;
       status: string;
       isAccessGranted: boolean;
-      studentId: string;
     }>
   > {
-    const { skip, limit } = query;
-    let { sortOrder } = query;
-    // Validate sortOrder (enum)
-    sortOrder = sortOrder === 'desc' ? SortOrder.DESC : SortOrder.ASC;
-
-    const result = await this.prisma.$queryRaw`
-      SELECT 
-        er.candidate_number AS "candidateNumber",
-        er.student_code AS "studentCode",
-        er.full_name AS "fullName",
-        er.status AS "status",
-        er.is_access_granted AS "isAccessGranted",
-        s.student_id AS "studentId"
-      FROM exam_registrations er
-      JOIN students s ON er.student_code = s.student_code
-      WHERE er.exam_session_id = ${examSessionId}
-      ORDER BY er.full_name ${Prisma.raw(sortOrder)}
-      LIMIT ${limit} OFFSET ${skip}
-    `;
-
-    return result as Array<{
+    const { skip, limit, sortOrder, search, status } = query;
+    return this.prisma.$queryRaw<Array<{
       candidateNumber: string;
       studentCode: string;
       fullName: string;
       status: string;
       isAccessGranted: boolean;
-      studentId: string;
-    }>;
+    }>>`
+      SELECT er.candidate_number AS "candidateNumber",
+             er.student_code AS "studentCode",
+             er.full_name AS "fullName",
+             er.status::text AS "status",
+             er.is_access_granted AS "isAccessGranted"
+      FROM exam_registrations er
+      INNER JOIN students s ON s.student_code = er.student_code
+      WHERE er.exam_session_id = ${examSessionId}
+      ${status ? Prisma.sql`AND er.status = ${status}` : Prisma.empty}
+      ${
+        search
+          ? Prisma.sql`AND (er.candidate_number ILIKE ${'%' + search + '%'} OR er.student_code ILIKE ${'%' + search + '%'} OR er.full_name ILIKE ${'%' + search + '%'})`
+          : Prisma.empty
+      }
+      ORDER BY er.full_name ${sortOrder === 'desc' ? Prisma.raw('DESC') : Prisma.raw('ASC')}
+      LIMIT ${limit} OFFSET ${skip}
+    `;
   }
 
   async countWithSearch(examSessionId: string, query: ExamRegistrationSearchDto) {
@@ -203,6 +205,7 @@ export class ExamRegistrationRepository {
     SELECT COUNT(*) as count
     FROM exam_registrations er
     INNER JOIN students s ON er.student_code = s.student_code
+    INNER JOIN students s ON s.student_code = er.student_code
     WHERE er.exam_session_id = ${examSessionId}
     ${status ? Prisma.sql`AND er.status = ${status}` : Prisma.empty}
     ${

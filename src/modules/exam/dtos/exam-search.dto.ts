@@ -4,6 +4,8 @@ import { ExamStatus } from 'generated/prisma/enums';
 import { SearchDto } from 'shared/base';
 
 export class ExamSearchDto extends SearchDto {
+  limit: number = 20;
+
   @IsOptional()
   @IsEnum(ExamSortBy)
   sortBy: ExamSortBy = ExamSortBy.CREATED_AT;

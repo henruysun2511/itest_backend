@@ -21,7 +21,8 @@ export class ExamSessionTeacherRepository {
       where: { examSessionId },
       select: {
         examSessionId: true,
-        date: true
+        date: true,
+        duration: true
       }
     });
   }
@@ -124,8 +125,10 @@ export class ExamSessionTeacherRepository {
     });
   }
 
-  async findTeacherConflictsAtSameDate(examSessionId: string, teacherIds: string[], date: Date) {
-    return await this.prisma.examSessionTeacher.findMany({
+  async findTeacherConflictsAtSameDate(examSessionId: string, teacherIds: string[], date: Date, duration: number) {
+    const windowStart = new Date(date.getTime() - 24 * 60 * 60 * 1000);
+    const windowEnd = new Date(date.getTime() + 24 * 60 * 60 * 1000);
+    const assignments = await this.prisma.examSessionTeacher.findMany({
       where: {
         teacherId: {
           in: teacherIds
@@ -133,9 +136,7 @@ export class ExamSessionTeacherRepository {
         examSessionId: {
           not: examSessionId
         },
-        examSession: {
-          date
-        }
+        examSession: { date: { gte: windowStart, lte: windowEnd } }
       },
       select: {
         teacherId: true,
@@ -143,10 +144,24 @@ export class ExamSessionTeacherRepository {
         examSession: {
           select: {
             examSessionCode: true,
-            date: true
+            date: true,
+            duration: true
           }
         }
       }
+    });
+    const requestedEnd = date.getTime() + duration * 60 * 1000;
+    return assignments.filter(({ examSession }) => {
+      const existingStart = examSession.date.getTime();
+      const existingEnd = existingStart + examSession.duration * 60 * 1000;
+      return existingStart < requestedEnd && date.getTime() < existingEnd;
+    });
+  }
+
+  async findAssignmentWithSessionStatus(examSessionTeacherId: string) {
+    return this.prisma.examSessionTeacher.findUnique({
+      where: { examSessionTeacherId },
+      select: { examSession: { select: { status: true } } }
     });
   }
 

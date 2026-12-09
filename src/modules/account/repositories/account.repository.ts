@@ -70,6 +70,7 @@ export class AccountRepository {
     const { search, type, roleName } = query;
 
     return {
+      deletedAt: null,
       ...(search && {
         OR: [
           { username: { contains: search, mode: 'insensitive' } },

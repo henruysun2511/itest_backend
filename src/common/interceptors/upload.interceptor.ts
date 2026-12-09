@@ -1,11 +1,31 @@
-import { BadRequestException, UseInterceptors } from '@nestjs/common';
+import {
+  BadRequestException,
+  CallHandler,
+  ExecutionContext,
+  NestInterceptor,
+  PayloadTooLargeException,
+  UseInterceptors
+} from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
+import { Observable } from 'rxjs';
 
 interface FileUploadOptions {
   fieldName?: string;
   maxSizeKB?: number;
   allowedMimeTypes?: string[];
   errorMessage?: string;
+}
+
+class FileSizeBoundaryInterceptor implements NestInterceptor {
+  constructor(private readonly maxBytes: number) {}
+
+  intercept(context: ExecutionContext, next: CallHandler): Observable<unknown> {
+    const request = context.switchToHttp().getRequest<{ file?: Express.Multer.File }>();
+    if (request.file && request.file.size > this.maxBytes) {
+      throw new PayloadTooLargeException('File too large');
+    }
+    return next.handle();
+  }
 }
 
 export function FileUploadInterceptor(options: FileUploadOptions = {}) {
@@ -16,10 +36,11 @@ export function FileUploadInterceptor(options: FileUploadOptions = {}) {
     errorMessage = 'File không hợp lệ!'
   } = options;
 
+  const maxBytes = maxSizeKB * 1024;
   return UseInterceptors(
     FileInterceptor(fieldName, {
       limits: {
-        fileSize: maxSizeKB * 1024
+        fileSize: maxBytes
       },
       fileFilter: (req, file, cb) => {
         const isAllowed = allowedMimeTypes.includes(file.mimetype);
@@ -29,7 +50,8 @@ export function FileUploadInterceptor(options: FileUploadOptions = {}) {
         }
         cb(null, true);
       }
-    })
+    }),
+    new FileSizeBoundaryInterceptor(maxBytes)
   );
 }
 

@@ -54,6 +54,7 @@ export class ExamRepository {
                 groupId: true,
                 groupIndex: true,
                 instruction: true,
+                mediaUrls: true,
                 questions: {
                   orderBy: { questionNumber: 'asc' },
                   select: {

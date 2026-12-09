@@ -1,4 +1,5 @@
 import { Processor, WorkerHost } from '@nestjs/bullmq';
+import { BadRequestException } from '@nestjs/common';
 import { Job } from 'bullmq';
 import { QueueName } from 'common/constants';
 import { FraudType } from 'generated/prisma/enums';
@@ -58,6 +59,11 @@ export class FaceVerificationProcessor extends WorkerHost {
     // 6. REJECTED → ghi fraud + notify SSE
     this.logger.warn(`Face mismatch — attemptId: ${examAttemptId}, distance: ${result.distance}`);
 
-    await this.examAttemptService.reportFraud(examAttemptId, FraudType.FACE_MISMATCH, occurredAt);
+    try {
+      await this.examAttemptService.reportFraud(examAttemptId, FraudType.FACE_MISMATCH, occurredAt);
+    } catch (error) {
+      if (error instanceof BadRequestException) return;
+      throw error;
+    }
   }
 }

@@ -38,10 +38,11 @@ export class PrismaService extends PrismaClient implements OnModuleInit, OnModul
       }
       this.logger.log('Database connected successfully');
     } catch (err) {
+      const databaseError = err as { code?: string; message?: string };
       this.logger.error('Failed to connect to database on startup', err, PrismaService.name, {
         category: 'DB_CONNECT_FAILED',
-        errorCode: err?.code, // P1001 = unreachable, P1008 = timeout
-        errorMessage: err?.message
+        errorCode: databaseError.code, // P1001 = unreachable, P1008 = timeout
+        errorMessage: databaseError.message
       });
       // Crash app ngay nếu không kết nối được DB lúc khởi động
       process.exit(1);
@@ -60,10 +61,11 @@ export class PrismaService extends PrismaClient implements OnModuleInit, OnModul
       await this.$queryRaw`SELECT 1`;
       return true;
     } catch (err) {
+      const databaseError = err as { code?: string; message?: string };
       this.logger.error('Database health check failed', err, PrismaService.name, {
         category: 'DB_HEALTH_CHECK_FAILED',
-        errorCode: err?.code,
-        errorMessage: err?.message
+        errorCode: databaseError.code,
+        errorMessage: databaseError.message
       });
       return false;
     }

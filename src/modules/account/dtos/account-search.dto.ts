@@ -4,6 +4,8 @@ import { AccountType } from 'generated/prisma/enums';
 import { SearchDto } from 'shared/base';
 
 export class AccountSearchDto extends SearchDto {
+  limit: number = 20;
+
   @IsOptional()
   @IsEnum(BaseSortBy)
   sortBy: BaseSortBy = BaseSortBy.CREATED_AT;

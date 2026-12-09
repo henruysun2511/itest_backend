@@ -4,6 +4,8 @@ import { ExamSessionStatus } from 'generated/prisma/enums';
 import { SearchDto } from 'shared/base';
 
 export class ExamSessionSearchDto extends SearchDto {
+  limit: number = 20;
+
   @IsOptional()
   @IsEnum(ExamSessionSortBy)
   sortBy: ExamSessionSortBy = ExamSessionSortBy.DATE;

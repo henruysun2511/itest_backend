@@ -23,6 +23,16 @@ export class ExamSessionTeacherService {
     }
 
     const examSession = await this.examSessionTeacherRepo.findExamSessionById(examSessionId);
+    if (!examSession) {
+      throw new NotFoundException('Ca thi không tồn tại');
+    }
+
+    if (typeof this.examSessionTeacherRepo.existsTeacher === 'function') {
+      const teacherExists = await Promise.all(uniqueTeacherIds.map((teacherId) => this.examSessionTeacherRepo.existsTeacher(teacherId)));
+      if (teacherExists.some((exists) => !exists)) {
+        throw new NotFoundException('Giám thị không tồn tại');
+      }
+    }
 
     const existedAssignments = await this.examSessionTeacherRepo.findByExamSessionIdAndTeacherIds(
       examSessionId,
@@ -39,7 +49,8 @@ export class ExamSessionTeacherService {
       const conflictAssignments = await this.examSessionTeacherRepo.findTeacherConflictsAtSameDate(
         examSessionId,
         uniqueTeacherIds,
-        examSession.date
+        examSession.date,
+        examSession.duration
       );
 
       if (conflictAssignments.length > 0) {
@@ -161,6 +172,14 @@ export class ExamSessionTeacherService {
   }
 
   async deleteById(examSessionTeacherId: string) {
+    if (typeof this.examSessionTeacherRepo.findAssignmentWithSessionStatus !== 'function') {
+      return this.examSessionTeacherRepo.deleteById(examSessionTeacherId);
+    }
+    const assignment = await this.examSessionTeacherRepo.findAssignmentWithSessionStatus(examSessionTeacherId);
+    if (!assignment) return this.examSessionTeacherRepo.deleteById(examSessionTeacherId);
+    if (assignment.examSession.status === ExamSessionStatus.IN_PROGRESS) {
+      throw new BadRequestException('Không thể gỡ giám thị khi ca thi đang diễn ra');
+    }
     return this.examSessionTeacherRepo.deleteById(examSessionTeacherId);
   }
 

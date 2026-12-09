@@ -40,11 +40,7 @@ export class ExamShuffleHelper {
         group.questions.sort((a: any, b: any) => a.questionNumber - b.questionNumber);
         this.fisherYatesShuffle(group.questions, rng);
 
-        group.questions.forEach((question: any) => {
-          if (Array.isArray(question.options) && question.options.length > 0) {
-            this.fisherYatesShuffle(question.options, rng);
-          }
-        });
+        // Preserve answer options and labels; only shuffle the exam hierarchy.
       });
     });
 

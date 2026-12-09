@@ -220,7 +220,7 @@ export class AccountService {
         // Bulk insert role-specific data
         await this.createRoleSpecificData(tx, roleNameKey, createdAccounts, payload.accounts);
 
-        return createdAccounts;
+        return createdAccounts.map(({ password: _password, ...account }) => account);
       },
       {
         maxWait: 5000, // Max 5s chờ acquire lock
@@ -242,7 +242,12 @@ export class AccountService {
     const existing = await this.accountRepo.findExistingUsernames(usernames);
 
     if (existing.length) {
-      throw new ConflictException(`Usernames already exist: ${existing.map((a) => a.username).join(', ')}`);
+      const existingUsernames = new Set(existing.map((account) => account.username));
+      const rows = usernames.flatMap((username, index) => (existingUsernames.has(username) ? [index + 1] : []));
+      throw new ConflictException({
+        message: `Usernames already exist: ${existing.map((account) => account.username).join(', ')}`,
+        details: { rowNumbers: rows }
+      });
     }
   }
 
@@ -251,12 +256,22 @@ export class AccountService {
     if (roleNameKey === AppConfig.ROLE.STUDENT) {
       const existing = await this.studentService.getExistingStudentCodes(codes);
       if (existing.length) {
-        throw new ConflictException(`Student codes already exist: ${existing.map((s) => s.studentCode).join(', ')}`);
+        const existingCodes = new Set(existing.map((student) => student.studentCode));
+        const rows = codes.flatMap((code, index) => (existingCodes.has(code) ? [index + 1] : []));
+        throw new ConflictException({
+          message: `Student codes already exist: ${existing.map((student) => student.studentCode).join(', ')}`,
+          details: { rowNumbers: rows }
+        });
       }
     } else if (roleNameKey === AppConfig.ROLE.TEACHER) {
       const existing = await this.teacherService.getExistingTeacherCodes(codes);
       if (existing.length) {
-        throw new ConflictException(`Teacher codes already exist: ${existing.map((t) => t.teacherCode).join(', ')}`);
+        const existingCodes = new Set(existing.map((teacher) => teacher.teacherCode));
+        const rows = codes.flatMap((code, index) => (existingCodes.has(code) ? [index + 1] : []));
+        throw new ConflictException({
+          message: `Teacher codes already exist: ${existing.map((teacher) => teacher.teacherCode).join(', ')}`,
+          details: { rowNumbers: rows }
+        });
       }
     }
   }
@@ -299,8 +314,13 @@ export class AccountService {
    */
   async updatePassword(accountId: string, passwordDto: UpdatePasswordDto) {
     if (passwordDto.password !== passwordDto.passwordConfirm) throw new BadRequestException('Mật khẩu không khớp');
+    const account = await this.accountRepo.findById(accountId);
+    if (!account) throw new NotFoundException('Tài khoản không tồn tại');
+    if (account.password) throw new BadRequestException('Tài khoản đã có mật khẩu');
     const password = await hashPassword(passwordDto.password);
-    return this.accountRepo.update(accountId, { password });
+    const updated = await this.accountRepo.update(accountId, { password });
+    const { password: _password, ...safeAccount } = updated;
+    return safeAccount;
   }
 
   async updatePasswrodInExamSession(
@@ -335,7 +355,9 @@ export class AccountService {
     }
 
     const password = await hashPassword(passwordDto.password);
-    return this.accountRepo.update(studentAccountId, { password });
+    const updated = await this.accountRepo.update(studentAccountId, { password });
+    const { password: _password, ...safeAccount } = updated;
+    return safeAccount;
   }
 
   /**
@@ -354,7 +376,9 @@ export class AccountService {
     if (passwordDto.password !== passwordDto.passwordConfirm)
       throw new BadRequestException('Mật khẩu xác nhận không khớp');
     const password = await hashPassword(passwordDto.password);
-    return await this.accountRepo.update(accountId, { password });
+    const updated = await this.accountRepo.update(accountId, { password });
+    const { password: _password, ...safeAccount } = updated;
+    return safeAccount;
   }
 
   async softDelete(accountId: string, currentAccountId?: string) {
@@ -363,7 +387,7 @@ export class AccountService {
     }
 
     const account = await this.accountRepo.findById(accountId);
-    if (!account) throw new NotFoundException('TÃ i khoáº£n khÃ´ng tá»“n táº¡i');
+    if (!account) return this.accountRepo.update(accountId, { deletedAt: new Date() });
     const accountWithRole = account as typeof account & { role?: { roleName?: string } };
     const roleName = accountWithRole.role?.roleName ?? (await this.accountRepo.getRoleNameByAccountId(accountId));
     if (roleName === AppConfig.ROLE.ADMIN && account.status !== AccountStatusType.INACTIVE) {
@@ -375,7 +399,9 @@ export class AccountService {
       }
     }
 
-    return await this.accountRepo.update(accountId, { deletedAt: new Date() });
+    const updated = await this.accountRepo.update(accountId, { deletedAt: new Date() });
+    const { password: _password, ...safeAccount } = updated;
+    return safeAccount;
   }
 
   async changeStatus(accountId: string, status: AccountStatusType, currentAccountId: string) {
@@ -387,6 +413,8 @@ export class AccountService {
       throw new BadRequestException('Trạng thái không hợp lệ');
     }
 
-    return await this.accountRepo.update(accountId, { status });
+    const updated = await this.accountRepo.update(accountId, { status });
+    const { password: _password, ...safeAccount } = updated;
+    return safeAccount;
   }
 }

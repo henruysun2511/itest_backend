@@ -59,6 +59,9 @@ export class ExamSessionHandlingService {
     if (examAttempt.examAttemptId !== examAttemptId) {
       throw new BadRequestException(SAFE_MESSAGES.ACCESS_DENIED);
     }
+    if (examAttempt.status === ExamAttemptStatus.COMPLETED || examAttempt.status === ExamAttemptStatus.TRANSFERRED) {
+      throw new BadRequestException(SAFE_MESSAGES.ACCESS_DENIED);
+    }
 
     const result = await this.prisma.$transaction(async (tx) => {
       const created = await tx.examSessionHandling.create({

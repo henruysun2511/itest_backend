@@ -1,6 +1,7 @@
 import { Body, Controller, Get, Put } from '@nestjs/common';
 import { ApiBearerAuth } from '@nestjs/swagger';
-import { ResponseMessage } from 'common/decorators';
+import { ResponseMessage, Roles } from 'common/decorators';
+import { UserRole } from 'common/enums';
 import { SwaggerDoc } from 'common/swagger';
 
 import { SettingService } from '../services/setting.service';
@@ -29,6 +30,7 @@ export class SettingController {
     status: 200
   })
   @Put('')
+  @Roles(UserRole.ADMIN)
   @ResponseMessage('Cập nhật cấu hình thành công')
   async updateSetting(@Body() dto: UpdateSettingDto) {
     return this.settingService.updateSetting(dto);

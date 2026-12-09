@@ -13,6 +13,7 @@ import { StudentAnswerModule } from 'modules/student-answer/student-answer.modul
 import { StudentModule } from 'modules/student/student.module';
 import { TeacherModule } from 'modules/teacher/teacher.module';
 import { ExamDraftModule } from 'modules/exam-draft/exam-draft.module';
+import { ExamSessionTeacherModule } from 'modules/exam-session-teacher/exam-session-teacher.module';
 
 import { ExamSessionService } from './services/exam-session.service';
 import { ExamSessionSseService } from './services/exam-session-sse.service';
@@ -27,6 +28,7 @@ import { ExamSessionRepository } from './repositories/exam-session.repository';
     forwardRef(() => QuestionAnswerModule),
     forwardRef(() => ExamModule),
     ExamDraftModule,
+    ExamSessionTeacherModule,
     QueueModule,
     forwardRef(() => ExamAttemptModule),
     QuestionModule,
