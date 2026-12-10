@@ -30,12 +30,29 @@ export class ExamService {
 
   // ── Validators
 
+  // Exam text may contain math comparisons and simple formatting, never active HTML.
+  // Rendering clients must still escape untrusted text (including legacy records).
+  private assertSafeExamText(value: unknown) {
+    if (value == null) return;
+    if (typeof value !== 'string') throw new BadRequestException(SAFE_MESSAGES.INVALID_EXAM_STRUCTURE);
+    const tags = value.match(/<\/?[a-zA-Z][^>]*>/g) ?? [];
+    if (tags.some(tag => !/^<\/?(?:b|strong|i|em|u|s|sub|sup|p|br|ul|ol|li|span|div)\s*\/?>$/i.test(tag))) {
+      throw new BadRequestException(SAFE_MESSAGES.INVALID_EXAM_STRUCTURE);
+    }
+  }
+
   private validatePart(part: ParsedPart) {
     if (!Array.isArray(part?.questions) || !Array.isArray(part?.questionGroups)) {
       throw new BadRequestException(SAFE_MESSAGES.INVALID_EXAM_STRUCTURE);
     }
     const questionGroups = part.questionGroups;
     const questions = part.questions;
+    this.assertSafeExamText(part.partTitle);
+    this.assertSafeExamText(part.partDescription);
+    const indices = questions.map(q => q?.questionNumber);
+    if (indices.some(n => !Number.isInteger(n) || n < 1) || new Set(indices).size !== indices.length) {
+      throw new BadRequestException(SAFE_MESSAGES.INVALID_EXAM_STRUCTURE);
+    }
 
     // Nếu không có group thì questions phải có ít nhất 1
     if (questionGroups.length === 0) {
@@ -49,6 +66,7 @@ export class ExamService {
     const seenIndices = new Set<number>();
 
     questionGroups.forEach((group) => {
+      this.assertSafeExamText(group?.groupInstruction);
       const questionIndices = Array.isArray(group?.questionIndices) ? group.questionIndices : [];
 
       if (questionIndices.length === 0) {
@@ -56,7 +74,7 @@ export class ExamService {
       }
 
       questionIndices.forEach((qIndex: number) => {
-        if (seenIndices.has(qIndex)) {
+        if (!Number.isInteger(qIndex) || qIndex < 1 || seenIndices.has(qIndex)) {
           throw new BadRequestException(SAFE_MESSAGES.INVALID_EXAM_STRUCTURE);
         }
         if (!questionMap.has(qIndex)) {
@@ -83,6 +101,7 @@ export class ExamService {
     const questions = Array.isArray(part?.questions) ? part.questions : [];
 
     for (const question of questions) {
+      this.assertSafeExamText(question?.questionText);
       if (typeof question?.questionText !== 'string' || question.questionText.trim().length === 0) {
         throw new BadRequestException(SAFE_MESSAGES.INVALID_EXAM_STRUCTURE);
       }
@@ -98,6 +117,8 @@ export class ExamService {
         }
 
         for (const option of question.options) {
+          this.assertSafeExamText(option?.text);
+          this.assertSafeExamText(option?.label);
           if (
             !option ||
             typeof option.label !== 'string' ||
@@ -209,7 +230,7 @@ export class ExamService {
 
     const questionGroups = Array.isArray(part?.questionGroups) ? part.questionGroups : [];
     const questions: any[] = Array.isArray(part?.questions) ? part.questions : [];
-    const questionMap = new Map<number, any>(questions.map((q) => [Number(q?.questionIndex), q]));
+    const questionMap = new Map<number, any>(questions.map((q) => [q.questionNumber, q]));
 
     if (questionGroups.length === 0) {
       // Không có group → tạo 1 default group, gom tất cả questions vào đó
