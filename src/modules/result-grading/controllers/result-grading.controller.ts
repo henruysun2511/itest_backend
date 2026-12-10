@@ -1,10 +1,10 @@
 import { Body, Controller, Get, Param, Patch, Post, Query } from '@nestjs/common';
 import { ApiBearerAuth, ApiOkResponse, ApiQuery } from '@nestjs/swagger';
-import { ResponseMessage, User } from 'common/decorators';
+import { ResponseMessage, Roles, User } from 'common/decorators';
 import { IAccountRequest } from 'shared/interfaces';
 import { SwaggerDoc } from 'common/swagger';
 import { GradingStatus } from 'generated/prisma/enums';
-import { SortOrder } from 'common/enums';
+import { SortOrder, UserRole } from 'common/enums';
 
 import { ResultGradingService } from '../services/result-grading.service';
 import { AssignGradersDto, GradeEssayDto, ReassignGraderDto, ResultGradingSearchDto, StartGradingDto } from '../dtos';
@@ -20,12 +20,14 @@ export class ResultGradingController {
     status: 200
   })
   @Get('me')
+  @Roles(UserRole.TEACHER)
   @ResponseMessage('Lấy ra danh sách thành công')
   async getByTeacherId(@User() account: IAccountRequest, @Query() query: ResultGradingSearchDto) {
     return this.resultGradingService.findByTeacherId(account.numberCode!, query);
   }
 
   @Get('')
+  @Roles(UserRole.ADMIN)
   @SwaggerDoc({
     summary: 'Get grading list',
     description: 'Get paginated list of result gradings with search and filter'
@@ -82,6 +84,7 @@ export class ResultGradingController {
   }
 
   @Post('assign')
+  @Roles(UserRole.ADMIN)
   @SwaggerDoc({
     summary: 'Assign graders by exam session',
     description:
@@ -95,6 +98,7 @@ export class ResultGradingController {
   }
 
   @Patch('reassign')
+  @Roles(UserRole.ADMIN)
   @SwaggerDoc({
     summary: 'Reassign grader by exam session',
     description:
@@ -108,6 +112,7 @@ export class ResultGradingController {
   }
 
   @Patch('essay/start')
+  @Roles(UserRole.TEACHER)
   @SwaggerDoc({
     summary: 'Start grading essay',
     description:
@@ -121,6 +126,7 @@ export class ResultGradingController {
   }
 
   @Patch('essay/grade')
+  @Roles(UserRole.TEACHER)
   @SwaggerDoc({
     summary: 'Grade essay and publish by role',
     description:
