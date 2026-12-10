@@ -124,6 +124,11 @@ export class ExamAttemptService implements OnModuleInit, OnModuleDestroy {
     return await this.examAttemptRepo.findStudentExamIdsByExamSessionId(examSessionId);
   }
 
+  async assertSessionExists(examSessionId: string): Promise<void> {
+    const session = await this.examSessionService.findById(examSessionId);
+    if (!session) throw new NotFoundException(SAFE_MESSAGES.NOT_FOUND);
+  }
+
   async findManyByExamSessionId(examSessionId: string, query: ExamAttemptBySessionSearchDto) {
     const [data, total] = await Promise.all([
       this.examAttemptRepo.findManyByExamSessionId(examSessionId, query),
