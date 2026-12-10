@@ -132,6 +132,20 @@ export class RedisService {
     return this.commandClient.del(key);
   }
 
+  // Shared Redis counters protect every Backend instance. Only rejected credential
+  // attempts are counted to avoid blocking successful simultaneous exam logins.
+  async isLoginBlocked(key: string): Promise<boolean> {
+    return (await this.commandClient.exists(key + ':blocked')) > 0;
+  }
+
+  async recordLoginFailure(key: string): Promise<number> {
+    const result = await this.commandClient.eval(
+      "local n=redis.call('INCR',KEYS[1]); if n==1 then redis.call('EXPIRE',KEYS[1],30) end; if n==10 then redis.call('SET',KEYS[2],'1','EX',60,'NX') end; return n",
+      2, key + ':failures', key + ':blocked'
+    );
+    return Number(result);
+  }
+
   async enableExpiredEvents(): Promise<void> {
     await this.redisClient.config('SET', 'notify-keyspace-events', 'Ex');
   }
