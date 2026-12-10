@@ -16,6 +16,24 @@ interface FileUploadOptions {
   errorMessage?: string;
 }
 
+/** Reject obvious MIME spoofing before calling external storage. Signature checks are not malware scanning. */
+export function assertFileSignature(file: Express.Multer.File) {
+  const b = file.buffer;
+  if (!b || !b.length) throw new BadRequestException('File không hợp lệ!');
+  const starts = (bytes: number[]) => b.subarray(0, bytes.length).equals(Buffer.from(bytes));
+  const pdf = file.mimetype === 'application/pdf';
+  const jpeg = ['image/jpeg','image/jpg'].includes(file.mimetype);
+  const png = file.mimetype === 'image/png';
+  const webp = file.mimetype === 'image/webp';
+  const gif = file.mimetype === 'image/gif';
+  if ((pdf && (!/^%PDF-[0-9]\.[0-9]/.test(b.subarray(0, 8).toString('ascii')) || !b.subarray(Math.max(0,b.length-1024)).toString('ascii').includes('%%EOF'))) ||
+      (jpeg && !starts([0xff,0xd8,0xff])) || (png && !starts([0x89,0x50,0x4e,0x47,0x0d,0x0a,0x1a,0x0a])) ||
+      (webp && (b.subarray(0,4).toString('ascii') !== 'RIFF' || b.subarray(8,12).toString('ascii') !== 'WEBP')) ||
+      (gif && !['GIF87a','GIF89a'].includes(b.subarray(0,6).toString('ascii')))) {
+    throw new BadRequestException('Nội dung file không đúng định dạng');
+  }
+}
+
 class FileSizeBoundaryInterceptor implements NestInterceptor {
   constructor(private readonly maxBytes: number) {}
 
@@ -24,6 +42,7 @@ class FileSizeBoundaryInterceptor implements NestInterceptor {
     if (request.file && request.file.size > this.maxBytes) {
       throw new PayloadTooLargeException('File too large');
     }
+    if (request.file) assertFileSignature(request.file);
     return next.handle();
   }
 }
