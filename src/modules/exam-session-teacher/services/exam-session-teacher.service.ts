@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { SAFE_MESSAGES } from 'common/constants';
 import { ExamSessionStatus } from 'generated/prisma/client';
 import { TeacherService } from 'modules/teacher/services/teacher.service';
@@ -155,10 +155,10 @@ export class ExamSessionTeacherService {
     }
 
     if (!isInvigilator) {
-      throw new BadRequestException('Người dùng không phải giám thị');
+      throw new ForbiddenException('Người dùng không phải giám thị');
     }
 
-    throw new BadRequestException('Giám thị không thuộc ca thi này');
+    throw new ForbiddenException('Giám thị không thuộc ca thi này');
   }
 
   async findByExamSessionId(examSessionId: string) {
