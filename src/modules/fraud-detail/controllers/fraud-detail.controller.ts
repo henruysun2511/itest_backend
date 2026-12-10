@@ -1,14 +1,15 @@
 import { Controller, Get, Param, Query } from '@nestjs/common';
 import { ApiBearerAuth, ApiQuery } from '@nestjs/swagger';
-import { SortOrder } from 'common/enums';
+import { SortOrder, UserRole } from 'common/enums';
 import { SwaggerDoc } from 'common/swagger';
-import { ResponseMessage } from 'common/decorators';
+import { ResponseMessage, Roles } from 'common/decorators';
 
 import { FraudDetailService } from '../services/fraud-detail.service';
 import { FraudDetailSearchDto } from '../dtos';
 
 @ApiBearerAuth()
 @Controller('fraud-details')
+@Roles(UserRole.ADMIN, UserRole.TEACHER)
 export class FraudDetailController {
   constructor(private readonly fraudDetailService: FraudDetailService) {}
 
