@@ -42,14 +42,14 @@ export class ExamService {
   }
 
   private validatePart(part: ParsedPart) {
-    if (!Array.isArray(part?.questions) || !Array.isArray(part?.questionGroups)) {
+    if (!Array.isArray(part?.questions) || (part?.questionGroups !== undefined && !Array.isArray(part.questionGroups))) {
       throw new BadRequestException(SAFE_MESSAGES.INVALID_EXAM_STRUCTURE);
     }
-    const questionGroups = part.questionGroups;
+    const questionGroups = part.questionGroups ?? [];
     const questions = part.questions;
     this.assertSafeExamText(part.partTitle);
     this.assertSafeExamText(part.partDescription);
-    const indices = questions.map(q => q?.questionNumber);
+    const indices = questions.map(q => (q as {questionIndex?: number})?.questionIndex ?? q?.questionNumber);
     if (indices.some(n => !Number.isInteger(n) || n < 1) || new Set(indices).size !== indices.length) {
       throw new BadRequestException(SAFE_MESSAGES.INVALID_EXAM_STRUCTURE);
     }
@@ -62,7 +62,7 @@ export class ExamService {
       return; // ← bỏ qua validate group nếu là flat structure
     }
 
-    const questionMap = new Map<number, any>(questions.map((q) => [Number(q?.questionNumber), q]));
+    const questionMap = new Map<number, any>(questions.map((q) => [(q as {questionIndex?: number})?.questionIndex ?? q?.questionNumber, q]));
     const seenIndices = new Set<number>();
 
     questionGroups.forEach((group) => {
@@ -230,7 +230,7 @@ export class ExamService {
 
     const questionGroups = Array.isArray(part?.questionGroups) ? part.questionGroups : [];
     const questions: any[] = Array.isArray(part?.questions) ? part.questions : [];
-    const questionMap = new Map<number, any>(questions.map((q) => [q.questionNumber, q]));
+    const questionMap = new Map<number, any>(questions.map((q) => [q.questionIndex ?? q.questionNumber, q]));
 
     if (questionGroups.length === 0) {
       // Không có group → tạo 1 default group, gom tất cả questions vào đó
