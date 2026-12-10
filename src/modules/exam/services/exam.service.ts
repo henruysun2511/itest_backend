@@ -31,8 +31,11 @@ export class ExamService {
   // ── Validators
 
   private validatePart(part: ParsedPart) {
-    const questionGroups = Array.isArray(part?.questionGroups) ? part.questionGroups : [];
-    const questions = Array.isArray(part?.questions) ? part.questions : [];
+    if (!Array.isArray(part?.questions) || !Array.isArray(part?.questionGroups)) {
+      throw new BadRequestException(SAFE_MESSAGES.INVALID_EXAM_STRUCTURE);
+    }
+    const questionGroups = part.questionGroups;
+    const questions = part.questions;
 
     // Nếu không có group thì questions phải có ít nhất 1
     if (questionGroups.length === 0) {
@@ -442,6 +445,19 @@ export class ExamService {
 
   async findAllObjectKeys() {
     return this.examRepo.findAllObjectKeys();
+  }
+
+  async getExamContentForAccount(examAttemptId: string, examId: string, account: IAccountRequest) {
+    if (account?.roleName !== UserRole.STUDENT || !account.numberCode ||
+        typeof examAttemptId !== 'string' || typeof examId !== 'string') {
+      throw new ForbiddenException(SAFE_MESSAGES.ACCESS_DENIED);
+    }
+    const attempt = await this.prisma.examAttempt.findFirst({
+      where: { examAttemptId, examId, studentId: account.numberCode },
+      select: { examAttemptId: true }
+    });
+    if (!attempt) throw new ForbiddenException(SAFE_MESSAGES.ACCESS_DENIED);
+    return this.getExamContent(examAttemptId, examId);
   }
 
   async getExamContent(examAttemptId: string, examId: string) {
