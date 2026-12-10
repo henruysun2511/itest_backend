@@ -143,7 +143,11 @@ export class ExamAttemptService implements OnModuleInit, OnModuleDestroy {
   }
 
   async findByStudentIdAndExamSessionId(studentId: string, examSessionId: string) {
-    return await this.examAttemptRepo.findByStudentIdAndExamSessionId(studentId, examSessionId);
+    const [attempt, cachedSubmission] = await Promise.all([
+      this.examAttemptRepo.findByStudentIdAndExamSessionId(studentId, examSessionId),
+      this.examDraftService.getCachedSubmission(examSessionId, studentId)
+    ]);
+    return attempt ? { ...attempt, cachedSubmission } : attempt;
   }
 
   async findSubmittableByExamSessionId(examSessionId: string) {
@@ -154,7 +158,11 @@ export class ExamAttemptService implements OnModuleInit, OnModuleDestroy {
     // 1) Chỉ cho phép lưu draft khi ca thi đang diễn ra.
     const examSession = await this.getInProgressExamSessionOrThrow(examSessionId);
     const attempt = await this.examAttemptRepo.findByStudentIdAndExamSessionId(studentId, examSessionId);
-    if (attempt === null || attempt?.status === ExamAttemptStatus.COMPLETED || attempt?.status === ExamAttemptStatus.TRANSFERRED) {
+    if (
+      attempt === null ||
+      attempt?.status === ExamAttemptStatus.COMPLETED ||
+      attempt?.status === ExamAttemptStatus.TRANSFERRED
+    ) {
       throw new NotFoundException('Phiên thi không tồn tại');
     }
 
@@ -199,10 +207,9 @@ export class ExamAttemptService implements OnModuleInit, OnModuleDestroy {
     }
 
     const lastResumedAt = examAttempt.lastResumedAt ?? examAttempt.startTime;
-    const elapsedSeconds = (examAttempt.consumedTime ?? 0) + Math.max(
-      0,
-      Math.floor((Date.now() - new Date(lastResumedAt).getTime()) / 1000)
-    );
+    const elapsedSeconds =
+      (examAttempt.consumedTime ?? 0) +
+      Math.max(0, Math.floor((Date.now() - new Date(lastResumedAt).getTime()) / 1000));
     // The browser submits automatically when its countdown reaches zero. Allow a
     // short network/clock-skew window, but never store more than the session limit.
     const durationSeconds = examAttempt.examSession.duration * 60;
@@ -355,15 +362,15 @@ export class ExamAttemptService implements OnModuleInit, OnModuleDestroy {
   async reportFraud(examAttemptId: string, fraudType: FraudType, occurredAt?: Date) {
     this.concurrentFraudReports.set(examAttemptId, (this.concurrentFraudReports.get(examAttemptId) ?? 0) + 1);
     try {
-    const examAttempt = await this.getInProgressExamAttemptWithStudentOrThrow(examAttemptId);
-    const useAtomicIncrement = (this.concurrentFraudReports.get(examAttemptId) ?? 0) > 1;
-    const { examSessionId } = examAttempt;
-    const nextWarningCount = examAttempt.warningCount + 1;
-    const nextFraudLevel = this.resolveFraudLevel(nextWarningCount);
+      const examAttempt = await this.getInProgressExamAttemptWithStudentOrThrow(examAttemptId);
+      const useAtomicIncrement = (this.concurrentFraudReports.get(examAttemptId) ?? 0) > 1;
+      const { examSessionId } = examAttempt;
+      const nextWarningCount = examAttempt.warningCount + 1;
+      const nextFraudLevel = this.resolveFraudLevel(nextWarningCount);
 
-    const result = await this.prisma.$transaction(async (tx) => {
-      if (typeof tx.$queryRaw === 'function') {
-        const claimed = await tx.$queryRaw<Array<{ examAttemptId: string }>>`
+      const result = await this.prisma.$transaction(async (tx) => {
+        if (typeof tx.$queryRaw === 'function') {
+          const claimed = await tx.$queryRaw<Array<{ examAttemptId: string }>>`
           UPDATE exam_attempts
           SET warning_count = warning_count + 1,
               fraud_level = CASE
@@ -381,73 +388,73 @@ export class ExamAttemptService implements OnModuleInit, OnModuleDestroy {
             AND status = 'IN_PROGRESS'::"ExamAttemptStatus"
           RETURNING exam_attempt_id AS "examAttemptId"
         `;
-        if (claimed.length === 0) return null;
+          if (claimed.length === 0) return null;
 
-        const [fraudDetail, updatedExamAttempt] = await Promise.all([
-          tx.fraudDetail.create({ data: { examAttemptId, fraudType, occurredAt } }),
-          tx.examAttempt.findUniqueOrThrow({ where: { examAttemptId } })
-        ]);
-        return { fraudDetail, examAttempt: updatedExamAttempt };
-      }
+          const [fraudDetail, updatedExamAttempt] = await Promise.all([
+            tx.fraudDetail.create({ data: { examAttemptId, fraudType, occurredAt } }),
+            tx.examAttempt.findUniqueOrThrow({ where: { examAttemptId } })
+          ]);
+          return { fraudDetail, examAttempt: updatedExamAttempt };
+        }
 
-      const updateData: any = {
-        warningCount: useAtomicIncrement ? { increment: 1 } : nextWarningCount,
-        fraudLevel: nextFraudLevel
-      };
-      if (fraudType === FraudType.NETWORK_DISRUPTION) updateData.status = ExamAttemptStatus.DISCONNECTED;
-      if (fraudType === FraudType.NETWORK_DISRUPTION && typeof tx.examAttempt.updateMany === 'function') {
-        const claimed = await tx.examAttempt.updateMany({
-          where: { examAttemptId, status: ExamAttemptStatus.IN_PROGRESS },
+        const updateData: any = {
+          warningCount: useAtomicIncrement ? { increment: 1 } : nextWarningCount,
+          fraudLevel: nextFraudLevel
+        };
+        if (fraudType === FraudType.NETWORK_DISRUPTION) updateData.status = ExamAttemptStatus.DISCONNECTED;
+        if (fraudType === FraudType.NETWORK_DISRUPTION && typeof tx.examAttempt.updateMany === 'function') {
+          const claimed = await tx.examAttempt.updateMany({
+            where: { examAttemptId, status: ExamAttemptStatus.IN_PROGRESS },
+            data: updateData
+          });
+          if (claimed.count === 0) return null;
+          const [fraudDetail, updatedExamAttempt] = await Promise.all([
+            tx.fraudDetail.create({ data: { examAttemptId, fraudType, occurredAt } }),
+            tx.examAttempt.findUniqueOrThrow({ where: { examAttemptId } })
+          ]);
+          return { fraudDetail, examAttempt: updatedExamAttempt };
+        }
+
+        const fraudDetail = await tx.fraudDetail.create({
+          data: {
+            examAttemptId,
+            fraudType,
+            occurredAt
+          }
+        });
+
+        const updatedExamAttempt = await tx.examAttempt.update({
+          where: {
+            examAttemptId
+          },
           data: updateData
         });
-        if (claimed.count === 0) return null;
-        const [fraudDetail, updatedExamAttempt] = await Promise.all([
-          tx.fraudDetail.create({ data: { examAttemptId, fraudType, occurredAt } }),
-          tx.examAttempt.findUniqueOrThrow({ where: { examAttemptId } })
-        ]);
-        return { fraudDetail, examAttempt: updatedExamAttempt };
+
+        return {
+          fraudDetail,
+          examAttempt: updatedExamAttempt
+        };
+      });
+
+      if (!result) return null;
+
+      try {
+        this.examSessionSseService.notifyViolation(examSessionId, {
+          studentId: examAttempt.studentId,
+          studentCode: examAttempt.student.studentCode,
+          violationType: fraudType,
+          details: {
+            warningCount: result.examAttempt.warningCount,
+            fraudLevel: result.examAttempt.fraudLevel,
+            fraudDetailId: result.fraudDetail.fraudDetailId,
+            occurredAt: result.fraudDetail.occurredAt
+          }
+        });
+      } catch (error) {
+        this.logger.warn(`SSE notify failed for fraud event of student ${examAttempt.studentId}`, error);
       }
 
-      const fraudDetail = await tx.fraudDetail.create({
-        data: {
-          examAttemptId,
-          fraudType,
-          occurredAt
-        }
-      });
-
-      const updatedExamAttempt = await tx.examAttempt.update({
-        where: {
-          examAttemptId
-        },
-        data: updateData
-      });
-
-      return {
-        fraudDetail,
-        examAttempt: updatedExamAttempt
-      };
-    });
-
-    if (!result) return null;
-
-    try {
-      this.examSessionSseService.notifyViolation(examSessionId, {
-        studentId: examAttempt.studentId,
-        studentCode: examAttempt.student.studentCode,
-        violationType: fraudType,
-        details: {
-          warningCount: result.examAttempt.warningCount,
-          fraudLevel: result.examAttempt.fraudLevel,
-          fraudDetailId: result.fraudDetail.fraudDetailId,
-          occurredAt: result.fraudDetail.occurredAt
-        }
-      });
-    } catch (error) {
-      this.logger.warn(`SSE notify failed for fraud event of student ${examAttempt.studentId}`, error);
-    }
-
-    return result;
+      return result;
     } finally {
       const active = (this.concurrentFraudReports.get(examAttemptId) ?? 1) - 1;
       if (active <= 0) this.concurrentFraudReports.delete(examAttemptId);
@@ -832,7 +839,12 @@ export class ExamAttemptService implements OnModuleInit, OnModuleDestroy {
 
     // Bước 5: Tính maxScore
     const maxScore = questionAnswers
-      .filter((qa) => qa.correctAnswer && qa.correctAnswer.length > 0 && !(qa.correctAnswer.length === 1 && qa.correctAnswer[0] === ''))
+      .filter(
+        (qa) =>
+          qa.correctAnswer &&
+          qa.correctAnswer.length > 0 &&
+          !(qa.correctAnswer.length === 1 && qa.correctAnswer[0] === '')
+      )
       .reduce((sum, qa) => sum + Number(qa.points ?? 0), 0);
 
     let totalScore = 0;
@@ -850,7 +862,12 @@ export class ExamAttemptService implements OnModuleInit, OnModuleDestroy {
 
     // Bước 6: Duyệt từng câu hỏi và tính điểm
     for (const qa of questionAnswers) {
-      if (!qa.correctAnswer || qa.correctAnswer.length === 0 || (qa.correctAnswer.length === 1 && qa.correctAnswer[0] === '')) continue;
+      if (
+        !qa.correctAnswer ||
+        qa.correctAnswer.length === 0 ||
+        (qa.correctAnswer.length === 1 && qa.correctAnswer[0] === '')
+      )
+        continue;
 
       // ✅ Path mới: question → group → part → partIndex
       const partIndex = qa.question?.group?.part?.partIndex ?? 1;
@@ -1190,7 +1207,12 @@ export class ExamAttemptService implements OnModuleInit, OnModuleDestroy {
 
     if (!presence) {
       initialAttempt = await this.examAttemptRepo.findById(attemptId);
-      if (initialAttempt === null || (initialAttempt && initialAttempt.status !== ExamAttemptStatus.IN_PROGRESS && initialAttempt.status !== ExamAttemptStatus.DISCONNECTED)) {
+      if (
+        initialAttempt === null ||
+        (initialAttempt &&
+          initialAttempt.status !== ExamAttemptStatus.IN_PROGRESS &&
+          initialAttempt.status !== ExamAttemptStatus.DISCONNECTED)
+      ) {
         throw new BadRequestException(SAFE_MESSAGES.ACCESS_DENIED);
       }
       // Lần đầu kết nối → tạo mới
@@ -1217,7 +1239,12 @@ export class ExamAttemptService implements OnModuleInit, OnModuleDestroy {
       }
     }
 
-    if (initialAttempt === null || (initialAttempt && initialAttempt.status !== ExamAttemptStatus.IN_PROGRESS && initialAttempt.status !== ExamAttemptStatus.DISCONNECTED)) {
+    if (
+      initialAttempt === null ||
+      (initialAttempt &&
+        initialAttempt.status !== ExamAttemptStatus.IN_PROGRESS &&
+        initialAttempt.status !== ExamAttemptStatus.DISCONNECTED)
+    ) {
       throw new BadRequestException(SAFE_MESSAGES.ACCESS_DENIED);
     }
     // Xử lý DISCONNECTED → IN_PROGRESS
@@ -1226,9 +1253,11 @@ export class ExamAttemptService implements OnModuleInit, OnModuleDestroy {
       await this.examAttemptRepo.update(attemptId, {
         status: ExamAttemptStatus.IN_PROGRESS,
         lastResumedAt: new Date(),
-        ...((initialAttempt.lastResumedAt || initialAttempt.startTime) ? {
-          consumedTime: this.calculateNextConsumedTime({ ...initialAttempt, status: ExamAttemptStatus.IN_PROGRESS })
-        } : {})
+        ...(initialAttempt.lastResumedAt || initialAttempt.startTime
+          ? {
+              consumedTime: this.calculateNextConsumedTime({ ...initialAttempt, status: ExamAttemptStatus.IN_PROGRESS })
+            }
+          : {})
       });
 
       this.examSessionSseService.notifyAttemptResumed(attempt.examSessionId, {

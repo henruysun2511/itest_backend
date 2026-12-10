@@ -87,7 +87,7 @@ export class AuthService {
       }
     }
 
-    if ((account.status != null && account.status !== 'ACTIVE') || account.deletedAt) {
+    if ((account.status !== null && account.status !== undefined && account.status !== 'ACTIVE') || account.deletedAt) {
       throw new UnauthorizedException('Tài khoản không hoạt động');
     }
 

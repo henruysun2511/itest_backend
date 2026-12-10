@@ -1,4 +1,11 @@
-import { BadRequestException, ForbiddenException, forwardRef, Inject, Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ForbiddenException,
+  forwardRef,
+  Inject,
+  Injectable,
+  NotFoundException
+} from '@nestjs/common';
 import { GeminiService } from 'modules/gemini/gemini.service';
 import { ExamSetService } from 'modules/exam-set/services/exam-set.service';
 import { QuestionAnswerService } from 'modules/question-answer/services/question-answer.service';
@@ -33,24 +40,27 @@ export class ExamService {
   // Exam text may contain math comparisons and simple formatting, never active HTML.
   // Rendering clients must still escape untrusted text (including legacy records).
   private assertSafeExamText(value: unknown) {
-    if (value == null) return;
+    if (value === null || value === undefined) return;
     if (typeof value !== 'string') throw new BadRequestException(SAFE_MESSAGES.INVALID_EXAM_STRUCTURE);
     const tags = value.match(/<\/?[a-zA-Z][^>]*>/g) ?? [];
-    if (tags.some(tag => !/^<\/?(?:b|strong|i|em|u|s|sub|sup|p|br|ul|ol|li|span|div)\s*\/?>$/i.test(tag))) {
+    if (tags.some((tag) => !/^<\/?(?:b|strong|i|em|u|s|sub|sup|p|br|ul|ol|li|span|div)\s*\/?>$/i.test(tag))) {
       throw new BadRequestException(SAFE_MESSAGES.INVALID_EXAM_STRUCTURE);
     }
   }
 
   private validatePart(part: ParsedPart) {
-    if (!Array.isArray(part?.questions) || (part?.questionGroups !== undefined && !Array.isArray(part.questionGroups))) {
+    if (
+      !Array.isArray(part?.questions) ||
+      (part?.questionGroups !== undefined && !Array.isArray(part.questionGroups))
+    ) {
       throw new BadRequestException(SAFE_MESSAGES.INVALID_EXAM_STRUCTURE);
     }
     const questionGroups = part.questionGroups ?? [];
     const questions = part.questions;
     this.assertSafeExamText(part.partTitle);
     this.assertSafeExamText(part.partDescription);
-    const indices = questions.map(q => (q as {questionIndex?: number})?.questionIndex ?? q?.questionNumber);
-    if (indices.some(n => !Number.isInteger(n) || n < 1) || new Set(indices).size !== indices.length) {
+    const indices = questions.map((q) => (q as { questionIndex?: number })?.questionIndex ?? q?.questionNumber);
+    if (indices.some((n) => !Number.isInteger(n) || n < 1) || new Set(indices).size !== indices.length) {
       throw new BadRequestException(SAFE_MESSAGES.INVALID_EXAM_STRUCTURE);
     }
 
@@ -62,7 +72,9 @@ export class ExamService {
       return; // ← bỏ qua validate group nếu là flat structure
     }
 
-    const questionMap = new Map<number, any>(questions.map((q) => [(q as {questionIndex?: number})?.questionIndex ?? q?.questionNumber, q]));
+    const questionMap = new Map<number, any>(
+      questions.map((q) => [(q as { questionIndex?: number })?.questionIndex ?? q?.questionNumber, q])
+    );
     const seenIndices = new Set<number>();
 
     questionGroups.forEach((group) => {
@@ -158,10 +170,12 @@ export class ExamService {
 
   private extractExamFields(examDto: CreateExamDto) {
     const { answers, parsedJson, ...examData } = examDto;
-    const containsEssay = Array.isArray(parsedJson?.parts)
-      && parsedJson.parts.some((part) =>
-        Array.isArray(part?.questions)
-        && part.questions.some((question) => question?.questionType === QuestionType.ESSAY)
+    const containsEssay =
+      Array.isArray(parsedJson?.parts) &&
+      parsedJson.parts.some(
+        (part) =>
+          Array.isArray(part?.questions) &&
+          part.questions.some((question) => question?.questionType === QuestionType.ESSAY)
       );
 
     return {
@@ -234,7 +248,14 @@ export class ExamService {
 
     if (questionGroups.length === 0) {
       // Không có group → tạo 1 default group, gom tất cả questions vào đó
-      await this.insertPartWithDefaultGroup(tx, createdPart.partId, safePartIndex, questions, questionIdMap, part?.questionType);
+      await this.insertPartWithDefaultGroup(
+        tx,
+        createdPart.partId,
+        safePartIndex,
+        questions,
+        questionIdMap,
+        part?.questionType
+      );
     } else {
       const createdGroups = await this.insertQuestionGroups(tx, createdPart.partId, questionGroups);
       await this.insertQuestions(tx, part, safePartIndex, questionGroups, questionMap, createdGroups, questionIdMap);
@@ -289,7 +310,7 @@ export class ExamService {
   private mediaUrls(mediaPlaceholders: unknown): string[] {
     if (!Array.isArray(mediaPlaceholders)) return [];
     return mediaPlaceholders
-      .map((media: any) => typeof media === 'string' ? media : media?.url)
+      .map((media: any) => (typeof media === 'string' ? media : media?.url))
       .filter((url): url is string => typeof url === 'string' && url.length > 0);
   }
 
@@ -378,8 +399,7 @@ export class ExamService {
 
     const correctAnswer = Array.isArray(ans.correctAnswer)
       ? ans.correctAnswer.map(String)
-      : // eslint-disable-next-line eqeqeq
-        ans.correctAnswer != null
+      : ans.correctAnswer !== null && ans.correctAnswer !== undefined
         ? [String(ans.correctAnswer)]
         : [];
 
@@ -412,8 +432,9 @@ export class ExamService {
     const attempt = await this.examRepo.findStudentAttemptByExamAndAccount(examId, account.accountId);
     if (!attempt) throw new ForbiddenException(SAFE_MESSAGES.ACCESS_DENIED);
 
-    const variant = ExamShuffleHelper.generateExamVariants(exam.parts, exam.examCodes)
-      .find((item) => item.examCode === attempt.examCode);
+    const variant = ExamShuffleHelper.generateExamVariants(exam.parts, exam.examCodes).find(
+      (item) => item.examCode === attempt.examCode
+    );
     return variant ? { ...exam, parts: variant.parts } : exam;
   }
 
@@ -469,8 +490,12 @@ export class ExamService {
   }
 
   async getExamContentForAccount(examAttemptId: string, examId: string, account: IAccountRequest) {
-    if (account?.roleName !== UserRole.STUDENT || !account.numberCode ||
-        typeof examAttemptId !== 'string' || typeof examId !== 'string') {
+    if (
+      account?.roleName !== UserRole.STUDENT ||
+      !account.numberCode ||
+      typeof examAttemptId !== 'string' ||
+      typeof examId !== 'string'
+    ) {
       throw new ForbiddenException(SAFE_MESSAGES.ACCESS_DENIED);
     }
     const attempt = await this.prisma.examAttempt.findFirst({
@@ -488,10 +513,12 @@ export class ExamService {
     ]);
 
     if (!examData) throw new NotFoundException('Đề thi không tồn tại');
-    const selectedVariant = examCode && Array.isArray(examData.examCodes)
-      ? ExamShuffleHelper.generateExamVariants(examData.parts, examData.examCodes)
-          .find((variant) => variant.examCode === examCode)
-      : undefined;
+    const selectedVariant =
+      examCode && Array.isArray(examData.examCodes)
+        ? ExamShuffleHelper.generateExamVariants(examData.parts, examData.examCodes).find(
+            (variant) => variant.examCode === examCode
+          )
+        : undefined;
     const shuffledParts = selectedVariant
       ? selectedVariant.parts
       : ExamShuffleHelper.shuffleExam(examData.parts, examAttemptId);
