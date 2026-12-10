@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, Patch, Post, Query, UseInterceptors } from '@nestjs/common';
+import { Body, Controller, Get, Param, ParseUUIDPipe, Patch, Post, Query, UseInterceptors } from '@nestjs/common';
 import { ApiBearerAuth, ApiQuery } from '@nestjs/swagger';
 import { ResponseMessage, Roles, User } from 'common/decorators';
 import { UserRole } from 'common/enums';
@@ -38,8 +38,9 @@ export class ExamController {
     description: 'Sort field for exams.'
   })
   @Get('exam-set/:examSetId')
+  @Roles(UserRole.ADMIN, UserRole.TEACHER)
   @ResponseMessage('Lấy danh sách đề thi theo bộ đề thành công')
-  async findByExamSetId(@Param('examSetId') examSetId: string, @Query() query: ExamSearchDto) {
+  async findByExamSetId(@Param('examSetId', ParseUUIDPipe) examSetId: string, @Query() query: ExamSearchDto) {
     return this.examService.findByExamSetIdWithPagination(examSetId, query);
   }
 
@@ -72,6 +73,7 @@ export class ExamController {
     status: 201
   })
   @Post('')
+  @Roles(UserRole.ADMIN, UserRole.TEACHER)
   @UseInterceptors(new TrimInterceptor())
   @ResponseMessage('Tạo đề thi thành công')
   async create(@User() account: IAccountRequest, @Body() dto: CreateExamDto) {
@@ -84,13 +86,14 @@ export class ExamController {
     status: 200
   })
   @Patch(':examId')
+  @Roles(UserRole.ADMIN)
   @ResponseMessage('Duyệt đề thành công')
   async approveExam(@Param('examId') examId: string, @Body() dto: UpdateStatusDto) {
     return this.examService.updateStatus(examId, dto);
   }
 
   @Get('exam-content')
-  async getExamContent(@Body() dto: { examAttemptId: string; examId: string }) {
-    return this.examService.getExamContent(dto.examAttemptId, dto.examId);
+  async getExamContent(@Body() dto: { examAttemptId: string; examId: string }, @User() account: IAccountRequest) {
+    return this.examService.getExamContentForAccount(dto?.examAttemptId, dto?.examId, account);
   }
 }
