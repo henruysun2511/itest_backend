@@ -65,7 +65,7 @@ export class ResultService {
       throw new NotFoundException('Không tìm thấy kết quả ');
     }
 
-    const resultOwner = result.examAttempt.student?.studentCode ?? result.examAttempt.studentId;
+    const resultOwner = result.examAttempt.studentId;
     if (account?.roleName === AppConfig.ROLE.STUDENT && resultOwner !== account.numberCode) {
       throw new NotFoundException(SAFE_MESSAGES.NOT_FOUND);
     }
