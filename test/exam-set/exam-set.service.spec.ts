@@ -27,6 +27,7 @@ describe('ExamSetService', () => {
   const mockExamSet: ExamSet = {
     examSetId: 'exam-set-123',
     name: 'Math Exam 2025',
+    status: ExamSetStatus.APPROVED,
     createdBy: 'account-456',
     courseId: 'course-123',
     createdAt: new Date('2025-01-01T00:00:00Z'),

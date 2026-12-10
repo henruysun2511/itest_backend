@@ -13,7 +13,9 @@ describe('RoleService', () => {
     create: jest.fn(),
     updateById: jest.fn(),
     softDelete: jest.fn(),
-    findRoleIdByName: jest.fn()
+    findRoleIdByName: jest.fn(),
+    // Service kiểm tra vai trò trước khi đổi tên/xóa (vai trò hệ thống, đang được dùng)
+    findById: jest.fn()
   };
 
   const mockRole: Role = {
@@ -40,6 +42,8 @@ describe('RoleService', () => {
     repository = module.get<RoleRepository>(RoleRepository);
 
     jest.clearAllMocks();
+    // Mặc định: vai trò tùy chỉnh, chưa có tài khoản nào dùng → được phép đổi tên/xóa
+    mockRoleRepository.findById.mockResolvedValue({ ...mockRole, roleName: 'CUSTOM_ROLE', _count: { accounts: 0 } });
   });
 
   // ============================================

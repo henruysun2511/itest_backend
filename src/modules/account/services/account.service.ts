@@ -384,7 +384,7 @@ export class AccountService {
 
   async softDelete(accountId: string, currentAccountId?: string) {
     if (currentAccountId && accountId === currentAccountId) {
-      throw new BadRequestException('KhÃ´ng thá»ƒ xÃ³a tÃ i khoáº£n cá»§a chÃ­nh mÃ¬nh');
+      throw new BadRequestException('Không thể xóa tài khoản của chính mình');
     }
 
     const account = await this.accountRepo.findById(accountId);
@@ -396,7 +396,7 @@ export class AccountService {
         where: { role: { roleName: AppConfig.ROLE.ADMIN }, status: AccountStatusType.ACTIVE, deletedAt: null }
       });
       if (activeAdminCount <= 1) {
-        throw new BadRequestException('KhÃ´ng thá»ƒ xÃ³a ADMIN hoáº¡t Ä‘á»™ng duy nháº¥t');
+        throw new BadRequestException('Không thể xóa ADMIN hoạt động duy nhất');
       }
     }
 
