@@ -1,3 +1,4 @@
+import { RedisModule } from 'modules/redis/redis.module';
 import { Module } from '@nestjs/common';
 import { PassportModule } from '@nestjs/passport';
 import { AccountModule } from 'modules/account/account.module';
@@ -13,7 +14,7 @@ import { AuthLegacyController } from './controllers/auth-legacy.controller';
 import { GoogleStrategy, LocalStrategy } from './strategies';
 
 @Module({
-  imports: [PassportModule, AccountModule, RoleModule, StudentModule, TeacherModule],
+  imports: [PassportModule, AccountModule, RoleModule, StudentModule, TeacherModule, RedisModule],
   controllers: [AuthController, AuthLegacyController],
   providers: [AuthService, AuthRepository, JwtStrategy, GoogleStrategy, LocalStrategy]
 })
