@@ -1,8 +1,8 @@
 import { Body, Controller, Delete, Get, Param, Post, Put, Query, UseInterceptors } from '@nestjs/common';
 import { ApiBearerAuth, ApiQuery } from '@nestjs/swagger';
-import { SortOrder } from 'common/enums';
+import { SortOrder, UserRole } from 'common/enums';
 import { ExamSetSortBy } from 'common/enums/sort-by.enum';
-import { ResponseMessage, User } from 'common/decorators';
+import { ResponseMessage, Roles, User } from 'common/decorators';
 import { IAccountRequest } from 'shared/interfaces';
 import { SwaggerDoc } from 'common/swagger';
 import { TrimInterceptor } from 'common/interceptors';
@@ -13,6 +13,7 @@ import { ExamSetSearchDto } from '../dtos/exam-set-search.dto';
 
 @ApiBearerAuth()
 @Controller('exam-sets')
+@Roles(UserRole.ADMIN, UserRole.TEACHER)
 export class ExamSetController {
   constructor(private readonly examSetService: ExamSetService) {}
 
