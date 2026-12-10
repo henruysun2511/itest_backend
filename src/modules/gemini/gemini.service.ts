@@ -110,7 +110,7 @@ export class GeminiService {
 
   // ─── Fetch PDF từ URL ──────────────────────────────────────
   private async fetchPdf(urlPdf: string): Promise<Buffer> {
-    const response = await fetch(urlPdf);
+    const response = await fetch(urlPdf, { redirect: 'error', signal: AbortSignal.timeout(30000) });
     if (!response.ok) {
       throw new BadRequestException(`Không thể fetch PDF: ${response.statusText}`);
     }
@@ -133,8 +133,12 @@ export class GeminiService {
 
   // ─── Đếm số trang PDF ─────────────────────────────────────
   private async getPdfPageCount(pdfBuffer: Buffer): Promise<number> {
-    const doc = await PDFDocument.load(pdfBuffer);
-    return doc.getPageCount();
+    try {
+      const doc = await PDFDocument.load(pdfBuffer);
+      return doc.getPageCount();
+    } catch {
+      throw new BadRequestException('Tệp PDF không hợp lệ');
+    }
   }
 
   /**
