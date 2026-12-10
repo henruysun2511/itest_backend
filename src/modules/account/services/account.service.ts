@@ -1,4 +1,4 @@
-import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { AccountStatusType, AccountType } from 'generated/prisma/enums';
 import { comparePassword, hashPassword } from 'shared/utils';
 import { RoleService } from 'modules/role/services/role.service';
@@ -123,6 +123,7 @@ export class AccountService {
     if (creatorRoleName === AppConfig.ROLE.ADMIN) {
       return this.createLocalAccount(accountDto);
     }
+    throw new ForbiddenException('Không có quyền tạo tài khoản');
   }
 
   private async createLocalAccount(accountDto: CreateAccountLocalDto) {
