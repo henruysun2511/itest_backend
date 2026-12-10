@@ -1,8 +1,8 @@
 import { SwaggerDoc } from 'common/swagger';
 import { Body, Controller, Delete, Get, Param, Patch, Post, Query } from '@nestjs/common';
-import { ResponseMessage } from 'common/decorators';
+import { ResponseMessage, Roles } from 'common/decorators';
 import { ApiBearerAuth, ApiQuery } from '@nestjs/swagger';
-import { SortOrder } from 'common/enums';
+import { SortOrder, UserRole } from 'common/enums';
 import { ExamRegistrationStatusType } from 'generated/prisma/enums';
 
 import { ExamRegistrationService } from '../services/exam-registration.service';
@@ -10,6 +10,7 @@ import { AccessStateDto, CreateExamRegistrationDto, ExamRegistrationSearchDto, S
 
 @ApiBearerAuth()
 @Controller('exam-registrations')
+@Roles(UserRole.ADMIN, UserRole.TEACHER)
 export class ExamRegistrationController {
   constructor(private readonly examRegistrationService: ExamRegistrationService) {}
 
