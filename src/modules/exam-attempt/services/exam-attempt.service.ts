@@ -10,7 +10,6 @@ import {
 } from '@nestjs/common';
 import { ExamAttemptStatus, FraudLevel, FraudType, ResultStatus } from 'generated/prisma/enums';
 import { ExamRegistrationStatusType, Prisma } from 'generated/prisma/client';
-import pLimit from 'p-limit';
 import { getCacheExamDraftKey, getPresenceKey } from 'shared/utils';
 import { RedisService } from 'modules/redis/redis.service';
 import { ExamRegistrationService } from 'modules/exam-registration/services/exam-registration.service';
@@ -691,14 +690,15 @@ export class ExamAttemptService implements OnModuleInit, OnModuleDestroy {
    * - Cập nhật trạng thái examAttempt + upsert result trong cùng transaction.
    * Lưu ý: Hàm này không tự đọc draft Redis; caller phải truyền answers đã chuẩn bị sẵn.
    */
-  async finalizeExamAttemptSubmission(input: FinalizeExamAttemptSubmissionInput) {
+  async finalizeExamAttemptSubmission(input: FinalizeExamAttemptSubmissionInput, tx?: Prisma.TransactionClient) {
     // Chuẩn hóa cau trả lời của thí sinh
     const normalizedAnswers = new StudentAnswerNormalizer().normalizeAnswers(input.answers, input.examAttemptId);
 
     // Tính điểm
     const score = await this.calculateScore(input.examId, input.answers, input.questionAnswers);
 
-    await this.prisma.$transaction(async (tx) => {
+    // Có tx từ caller (thu nhiều bài) thì ghi trong transaction đó để lỗi một bài hoàn tác cả lô
+    const persist = async (tx: Prisma.TransactionClient) => {
       if (normalizedAnswers.length > 0) {
         try {
           if (typeof tx.studentAnswer?.createMany === 'function') {
@@ -762,7 +762,9 @@ export class ExamAttemptService implements OnModuleInit, OnModuleDestroy {
           status: resultStatus
         }
       });
-    });
+    };
+    if (tx) await persist(tx);
+    else await this.prisma.$transaction(persist);
 
     return score;
   }
@@ -930,54 +932,51 @@ export class ExamAttemptService implements OnModuleInit, OnModuleDestroy {
       questionAnswersByExamId.set(item.examId, existing);
     }
 
-    // 3) Giới hạn concurrency để tránh quá tải DB khi finalize nhiều bài cùng lúc.
-    const limit = pLimit(10); // Điều chỉnh theo capacity hệ thống
-
-    const results = await Promise.all(
-      candidatesWithAnswers.map((draft) =>
-        limit(() => this.processSingleForceSubmit(examSessionId, draft, questionAnswersByExamId))
-      )
+    // 3) Thu cả lô trong MỘT transaction: một bài lỗi thì hoàn tác mọi bài (IT-ROM002-05).
+    // ponytail: ghi tuần tự trong một transaction (timeout 60s); tách lô nhỏ nếu thu hàng trăm bài một lần.
+    const finalized = await this.prisma.$transaction(
+      async (tx) => {
+        const items: Array<{
+          draft: (typeof candidatesWithAnswers)[number];
+          score: Awaited<ReturnType<ExamAttemptService['calculateScore']>>;
+        }> = [];
+        for (const draft of candidatesWithAnswers) {
+          const score = await this.finalizeExamAttemptSubmission(
+            {
+              examSessionId,
+              studentId: draft.studentId,
+              examId: draft.examId,
+              examAttemptId: draft.examAttemptId,
+              answers: draft.answers,
+              questionAnswers: questionAnswersByExamId.get(draft.examId) ?? [],
+              consumedTime: this.calculateNextConsumedTime(draft)
+            },
+            tx
+          );
+          items.push({ draft, score });
+        }
+        return items;
+      },
+      { maxWait: 10000, timeout: 60000 }
     );
 
-    // 4) Trả danh sách kết quả theo từng thí sinh đã thu bài.
-    return results;
-  }
-
-  private async processSingleForceSubmit(
-    examSessionId: string,
-    draft: ForceSubmitCandidate & { answers: Array<Record<string, unknown>> },
-    questionAnswersByExamId: Map<string, QuestionAnswerWithQuestion[]>
-  ) {
-    const consumedTime = this.calculateNextConsumedTime(draft);
-
-    const score = await this.finalizeExamAttemptSubmission({
-      examSessionId,
-      studentId: draft.studentId,
-      examId: draft.examId,
-      examAttemptId: draft.examAttemptId,
-      answers: draft.answers,
-      questionAnswers: questionAnswersByExamId.get(draft.examId) ?? [],
-      consumedTime
-    });
-
-    try {
-      this.examSessionSseService.notifyTeacherCollected(examSessionId, {
-        score,
-        status: ExamAttemptStatus.COMPLETED,
-        studentId: draft.studentId,
-        submitTime: new Date()
-      });
-    } catch (error) {
-      this.logger.warn(`SSE notify failed for student ${draft.studentId}`, error);
+    // 4) Chỉ sau khi commit mới báo giám thị và xóa bài nháp.
+    const results: Array<{ studentId: string; examId: string; score: (typeof finalized)[number]['score'] }> = [];
+    for (const { draft, score } of finalized) {
+      try {
+        this.examSessionSseService.notifyTeacherCollected(examSessionId, {
+          score,
+          status: ExamAttemptStatus.COMPLETED,
+          studentId: draft.studentId,
+          submitTime: new Date()
+        });
+      } catch (error) {
+        this.logger.warn(`SSE notify failed for student ${draft.studentId}`, error);
+      }
+      await this.redisService.delete(getCacheExamDraftKey(examSessionId, draft.studentId));
+      results.push({ studentId: draft.studentId, examId: draft.examId, score });
     }
-
-    await this.redisService.delete(getCacheExamDraftKey(examSessionId, draft.studentId));
-
-    return {
-      studentId: draft.studentId,
-      examId: draft.examId,
-      score
-    };
+    return results;
   }
 
   /**

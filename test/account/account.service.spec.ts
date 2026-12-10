@@ -33,8 +33,12 @@ describe('AccountService', () => {
     create: jest.fn(),
     update: jest.fn(),
     delete: jest.fn(),
-    findAll: jest.fn()
+    findAll: jest.fn(),
+    getRoleNameByAccountId: jest.fn()
   };
+
+  // Service không trả mật khẩu (đã băm) trong phản hồi
+  const withoutPassword = <T extends { password?: unknown }>({ password: _password, ...rest }: T) => rest;
 
   const mockRoleService = {
     findRoleIdByName: jest.fn(),
@@ -398,6 +402,17 @@ describe('AccountService', () => {
   // UPDATE PASSWORD
   // ============================================
   describe('updatePassword', () => {
+    // Chỉ tài khoản chưa có mật khẩu (đăng nhập Google) mới được đặt mật khẩu lần đầu
+    beforeEach(() => mockAccountRepository.findById.mockResolvedValue({ ...mockAccount, password: null }));
+
+    it('should reject when account already has a password', async () => {
+      mockAccountRepository.findById.mockResolvedValue(mockAccount);
+      await expect(
+        service.updatePassword('account-123', { password: 'newpassword123', passwordConfirm: 'newpassword123' })
+      ).rejects.toThrow(new BadRequestException('Tài khoản đã có mật khẩu'));
+      expect(mockAccountRepository.update).not.toHaveBeenCalled();
+    });
+
     it('should update password successfully when passwords match', async () => {
       const accountId = 'account-123';
       const passwordDto = {
@@ -412,8 +427,8 @@ describe('AccountService', () => {
 
       const result = await service.updatePassword(accountId, passwordDto);
 
-      expect(result).toEqual(updatedAccount);
-      expect(result.password).toBe(hashedPassword);
+      expect(result).toEqual(withoutPassword(updatedAccount));
+      expect(result).not.toHaveProperty('password');
       expect(hashPassword).toHaveBeenCalledWith('newpassword123');
       expect(mockAccountRepository.update).toHaveBeenCalledWith(accountId, {
         password: hashedPassword
@@ -493,7 +508,7 @@ describe('AccountService', () => {
 
       const result = await service.changePassword(accountId, passwordDto);
 
-      expect(result).toEqual(updatedAccount);
+      expect(result).toEqual(withoutPassword(updatedAccount));
       expect(comparePassword).toHaveBeenCalledWith('oldpassword123', mockAccount.password);
       expect(hashPassword).toHaveBeenCalledWith('newpassword123');
       expect(mockAccountRepository.update).toHaveBeenCalledWith(accountId, {
@@ -602,6 +617,8 @@ describe('AccountService', () => {
   // EDGE CASES
   // ============================================
   describe('edge cases', () => {
+    beforeEach(() => mockAccountRepository.findById.mockResolvedValue({ ...mockAccount, password: null }));
+
     it('should handle empty password string in updatePassword', async () => {
       const accountId = 'account-123';
       const passwordDto = {
@@ -616,7 +633,7 @@ describe('AccountService', () => {
 
       const result = await service.updatePassword(accountId, passwordDto);
 
-      expect(result).toEqual(updatedAccount);
+      expect(result).toEqual(withoutPassword(updatedAccount));
       expect(hashPassword).toHaveBeenCalledWith('');
     });
 
@@ -635,7 +652,7 @@ describe('AccountService', () => {
 
       const result = await service.updatePassword(accountId, passwordDto);
 
-      expect(result).toEqual(updatedAccount);
+      expect(result).toEqual(withoutPassword(updatedAccount));
       expect(hashPassword).toHaveBeenCalledWith(longPassword);
     });
 
@@ -653,7 +670,7 @@ describe('AccountService', () => {
 
       const result = await service.updatePassword(accountId, passwordDto);
 
-      expect(result).toEqual(updatedAccount);
+      expect(result).toEqual(withoutPassword(updatedAccount));
       expect(hashPassword).toHaveBeenCalledWith('P@ssw0rd!#$%^&*()');
     });
 
@@ -671,7 +688,7 @@ describe('AccountService', () => {
 
       const result = await service.updatePassword(accountId, passwordDto);
 
-      expect(result).toEqual(updatedAccount);
+      expect(result).toEqual(withoutPassword(updatedAccount));
       expect(hashPassword).toHaveBeenCalledWith('Mật khẩu123!');
     });
   });
@@ -680,6 +697,18 @@ describe('AccountService', () => {
   // SOFT DELETE
   // ============================================
   describe('softDelete', () => {
+    beforeEach(() => {
+      mockAccountRepository.findById.mockResolvedValue(mockAccount);
+      mockAccountRepository.getRoleNameByAccountId.mockResolvedValue('STUDENT');
+    });
+
+    it('should reject deleting own account', async () => {
+      await expect(service.softDelete('account-123', 'account-123')).rejects.toThrow(
+        new BadRequestException('Không thể xóa tài khoản của chính mình')
+      );
+      expect(mockAccountRepository.update).not.toHaveBeenCalled();
+    });
+
     it('should soft delete account successfully', async () => {
       const accountId = 'account-123';
       const deletedAccount = { ...mockAccount, deletedAt: new Date() };
@@ -687,7 +716,7 @@ describe('AccountService', () => {
 
       const result = await service.softDelete(accountId);
 
-      expect(result).toEqual(deletedAccount);
+      expect(result).toEqual(withoutPassword(deletedAccount));
       expect(mockAccountRepository.update).toHaveBeenCalledWith(accountId, { deletedAt: expect.any(Date) });
       expect(mockAccountRepository.update).toHaveBeenCalledTimes(1);
     });
@@ -864,7 +893,7 @@ describe('AccountService', () => {
 
       const result = await service.changeStatus(accountId, AccountStatusType.INACTIVE, currentAccountId);
 
-      expect(result).toEqual(updatedAccount);
+      expect(result).toEqual(withoutPassword(updatedAccount));
       expect(mockAccountRepository.update).toHaveBeenCalledWith(accountId, {
         status: AccountStatusType.INACTIVE
       });

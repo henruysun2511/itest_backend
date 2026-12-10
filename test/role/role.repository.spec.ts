@@ -242,7 +242,7 @@ describe('RoleRepository', () => {
 
       expect(result).toBe('role-123');
       expect(mockPrismaService.role.findUnique).toHaveBeenCalledWith({
-        where: { roleName }
+        where: { roleName, deletedAt: null }
       });
       expect(mockPrismaService.role.findUnique).toHaveBeenCalledTimes(1);
     });
@@ -256,7 +256,7 @@ describe('RoleRepository', () => {
 
       expect(result).toBeNull();
       expect(mockPrismaService.role.findUnique).toHaveBeenCalledWith({
-        where: { roleName }
+        where: { roleName, deletedAt: null }
       });
     });
 
