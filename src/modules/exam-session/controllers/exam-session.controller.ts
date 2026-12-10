@@ -314,7 +314,8 @@ export class ExamSessionController {
     summary: 'SSE stream for exam session dashboard updates (for proctors)',
     description: 'Real-time events stream for proctors to monitor exam session'
   })
-  streamEvents(@Req() req: Request, @Param('examSessionId') examSessionId: string): Observable<MessageEvent> {
+  async streamEvents(@Req() req: Request, @Param('examSessionId') examSessionId: string, @User() account: IAccountRequest): Promise<Observable<MessageEvent>> {
+    await this.assertSessionControl(examSessionId, account);
     const disconnect$ = new Subject<void>();
 
     req.on('close', () => {
