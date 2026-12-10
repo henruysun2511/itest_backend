@@ -1,6 +1,9 @@
 import {
   Body,
+  CanActivate,
   Controller,
+  ExecutionContext,
+  Injectable,
   ForbiddenException,
   Get,
   MessageEvent,
@@ -11,13 +14,14 @@ import {
   Query,
   Req,
   Sse,
-  UploadedFile
+  UploadedFile,
+  UseGuards
 } from '@nestjs/common';
-import { ResponseMessage, User } from 'common/decorators';
+import { ResponseMessage, Roles, User } from 'common/decorators';
 import { IAccountRequest } from 'shared/interfaces';
 import { ApiBearerAuth, ApiQuery } from '@nestjs/swagger';
 import { SwaggerDoc } from 'common/swagger';
-import { SortOrder } from 'common/enums';
+import { SortOrder, UserRole } from 'common/enums';
 import { ExamSessionSortBy } from 'common/enums/sort-by.enum';
 import { ExamSessionStatus } from 'generated/prisma/enums';
 import { Observable, Subject } from 'rxjs';
@@ -39,6 +43,18 @@ import {
   TeacherExamSessionSearchDto
 } from '../dtos';
 import { ChangeExamSessionStatusDto } from '../dtos/change-status.dto';
+
+// Authorize before NestJS initializes the SSE response and commits HTTP 200 headers.
+@Injectable()
+class StudentSseOwnershipGuard implements CanActivate {
+  canActivate(context: ExecutionContext): boolean {
+    const request = context.switchToHttp().getRequest<Request & { user?: IAccountRequest }>();
+    if (request.user?.roleName !== AppConfig.ROLE.STUDENT || request.user.numberCode !== request.params.studentId) {
+      throw new ForbiddenException('Không có quyền theo dõi lượt thi của thí sinh khác');
+    }
+    return true;
+  }
+}
 
 @ApiBearerAuth()
 @Controller('exam-sessions')
@@ -78,6 +94,7 @@ export class ExamSessionController {
     description: 'Sort field for exam sessions.'
   })
   @Get()
+  @Roles(UserRole.ADMIN)
   @ResponseMessage('Lấy danh sách ca thi thành công')
   async findAll(@Query() query: ExamSessionSearchDto) {
     return this.examSessionService.findAll(query);
@@ -93,6 +110,7 @@ export class ExamSessionController {
   @ApiQuery({ name: 'limit', required: false, type: Number, example: 10 })
   @ApiQuery({ name: 'examSessionCode', required: false, type: String, example: 'ES001' })
   @Get('search')
+  @Roles(UserRole.ADMIN)
   @ResponseMessage('Tìm kiếm ca thi thành công')
   async searchCompact(@Query() query: ExamSessionCompactSearchDto) {
     return this.examSessionService.searchCompact(query);
@@ -195,6 +213,7 @@ export class ExamSessionController {
     bodyType: CreateExamSessionDto
   })
   @Post('')
+  @Roles(UserRole.ADMIN)
   @ResponseMessage('Tạo ca thi thành công')
   async create(@Body() dto: CreateExamSessionDto, @User() account: IAccountRequest) {
     return this.examSessionService.create(dto, account.accountId);
@@ -206,6 +225,7 @@ export class ExamSessionController {
     isArray: true
   })
   @Post('bulk')
+  @Roles(UserRole.ADMIN)
   @ResponseMessage('Thêm danh sách ca thi thành công')
   async createMany(
     @Body(new ParseArrayPipe({ items: CreateExamSessionDto, whitelist: true })) dto: CreateExamSessionDto[],
@@ -337,6 +357,7 @@ export class ExamSessionController {
   // ─────────────────────────────────────────────
 
   @Sse(':examSessionId/student-events/:studentId')
+  @UseGuards(StudentSseOwnershipGuard)
   @SwaggerDoc({
     summary: 'SSE stream for individual student (proctoring handle, retake, ...)',
     description: 'Real-time events stream for a specific student in an exam session'
