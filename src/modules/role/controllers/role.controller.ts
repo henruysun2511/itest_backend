@@ -1,13 +1,15 @@
 import { Body, Controller, Delete, Get, Param, Post, Put, UseInterceptors } from '@nestjs/common';
 import { SwaggerDoc } from 'common/swagger';
 import { TrimInterceptor } from 'common/interceptors';
-import { Public, ResponseMessage } from 'common/decorators';
+import { ResponseMessage, Roles } from 'common/decorators';
+import { UserRole } from 'common/enums';
 
 import { RoleService } from '../services/role.service';
 import { CreateRoleDto, UpdateRoleDto } from '../dtos';
 
 // @ApiBearerAuth()
 @Controller('roles')
+@Roles(UserRole.ADMIN)
 export class RoleController {
   constructor(private readonly roleService: RoleService) {}
 
@@ -27,7 +29,6 @@ export class RoleController {
     status: 201
   })
   @Post('')
-  @Public()
   @UseInterceptors(new TrimInterceptor())
   @ResponseMessage('Tạo quyền thành công')
   async create(@Body() dto: CreateRoleDto) {
