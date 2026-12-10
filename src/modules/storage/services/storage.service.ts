@@ -61,9 +61,7 @@ export class StorageService {
     }
     const safeExpiry = Math.min(Math.floor(requestedExpiry), 86400);
 
-    const { data, error } = await this.supabase.storage
-      .from(bucket)
-      .createSignedUrl(filePath, safeExpiry);
+    const { data, error } = await this.supabase.storage.from(bucket).createSignedUrl(filePath, safeExpiry);
 
     if (error) {
       throw new BadRequestException(`Failed to create signed URL: ${error.message}`);

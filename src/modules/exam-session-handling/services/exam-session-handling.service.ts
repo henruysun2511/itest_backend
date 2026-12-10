@@ -77,9 +77,8 @@ export class ExamSessionHandlingService {
         }
       });
 
-      const nextStatus = dto.type === ProctoringHandleType.SUSPENSION
-        ? null
-        : this.mapAttemptStatusByHandlingType(dto.type);
+      const nextStatus =
+        dto.type === ProctoringHandleType.SUSPENSION ? null : this.mapAttemptStatusByHandlingType(dto.type);
 
       if (nextStatus) {
         await tx.examAttempt.update({
@@ -96,7 +95,10 @@ export class ExamSessionHandlingService {
     }
 
     // Gửi SSE cho thí sinh với type xử lý
-    this.examSessionSseService.notifySessionHandlingEvent(result.examSessionId, result.studentId, result.type, { reason: result.reason, examAttemptId });
+    this.examSessionSseService.notifySessionHandlingEvent(result.examSessionId, result.studentId, result.type, {
+      reason: result.reason,
+      examAttemptId
+    });
 
     return result;
   }

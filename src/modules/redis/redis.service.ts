@@ -141,7 +141,9 @@ export class RedisService {
   async recordLoginFailure(key: string): Promise<number> {
     const result = await this.commandClient.eval(
       "local n=redis.call('INCR',KEYS[1]); if n==1 then redis.call('EXPIRE',KEYS[1],30) end; if n==10 then redis.call('SET',KEYS[2],'1','EX',60,'NX') end; return n",
-      2, key + ':failures', key + ':blocked'
+      2,
+      key + ':failures',
+      key + ':blocked'
     );
     return Number(result);
   }

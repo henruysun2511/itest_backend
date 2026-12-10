@@ -174,15 +174,17 @@ export class ExamRegistrationRepository {
     }>
   > {
     const { skip, limit, sortOrder, search, status } = query;
-    return this.prisma.$queryRaw<Array<{
-      registrationId: string;
-      studentId: string;
-      candidateNumber: string;
-      studentCode: string;
-      fullName: string;
-      status: string;
-      isAccessGranted: boolean;
-    }>>`
+    return this.prisma.$queryRaw<
+      Array<{
+        registrationId: string;
+        studentId: string;
+        candidateNumber: string;
+        studentCode: string;
+        fullName: string;
+        status: string;
+        isAccessGranted: boolean;
+      }>
+    >`
       SELECT er.exam_registration_id AS "registrationId",
              s.student_id AS "studentId",
              er.candidate_number AS "candidateNumber",

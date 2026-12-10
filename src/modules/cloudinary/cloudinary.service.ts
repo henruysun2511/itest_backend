@@ -10,7 +10,11 @@ type NormalizedUploadResponse = UploadApiResponse & { duration?: number; duratio
 
 @Injectable()
 export class CloudinaryService {
-  async uploadMedia(file: IUploadMediaInput, folder?: string, ownerAccountId?: string): Promise<NormalizedUploadResponse> {
+  async uploadMedia(
+    file: IUploadMediaInput,
+    folder?: string,
+    ownerAccountId?: string
+  ): Promise<NormalizedUploadResponse> {
     const isVideo = file.mimetype.startsWith('video/');
     const isAudio = file.mimetype.startsWith('audio/');
     const resourceType = isVideo || isAudio ? 'video' : 'image';
@@ -44,7 +48,11 @@ export class CloudinaryService {
     });
   }
 
-  async uploadMany(files: IUploadMediaInput[], folder?: string, ownerAccountId?: string): Promise<NormalizedUploadResponse[]> {
+  async uploadMany(
+    files: IUploadMediaInput[],
+    folder?: string,
+    ownerAccountId?: string
+  ): Promise<NormalizedUploadResponse[]> {
     return Promise.all(files.map((file) => this.uploadMedia(file, folder, ownerAccountId)));
   }
 

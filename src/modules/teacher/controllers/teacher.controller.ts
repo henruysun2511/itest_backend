@@ -3,8 +3,8 @@ import { ApiBearerAuth } from '@nestjs/swagger';
 import { SwaggerDoc } from 'common/swagger';
 import { TrimInterceptor } from 'common/interceptors';
 import { ResponseMessage, Roles } from 'common/decorators';
-
 import { UserRole } from 'common/enums';
+
 import { TeacherService } from '../services/teacher.service';
 import { UpdateTeacherDto } from '../dtos';
 

@@ -21,8 +21,11 @@ export class ExamRegistrationController {
 
   private async assertSessionAccess(examSessionId: string, account: IAccountRequest) {
     if (account?.roleName === UserRole.ADMIN) return;
-    if (account?.roleName === UserRole.TEACHER &&
-        await this.examSessionTeacherService.isTeacherAssignedToSession(account.accountId, examSessionId)) return;
+    if (
+      account?.roleName === UserRole.TEACHER &&
+      (await this.examSessionTeacherService.isTeacherAssignedToSession(account.accountId, examSessionId))
+    )
+      return;
     throw new ForbiddenException('Không có quyền quản lý đăng ký của ca thi');
   }
 
@@ -50,7 +53,11 @@ export class ExamRegistrationController {
   })
   @Get(':examSessionId')
   @ResponseMessage('Lấy danh sách đăng ký thi thành công')
-  async getAll(@Param('examSessionId') examSessionId: string, @Query() query: ExamRegistrationSearchDto, @User() account: IAccountRequest) {
+  async getAll(
+    @Param('examSessionId') examSessionId: string,
+    @Query() query: ExamRegistrationSearchDto,
+    @User() account: IAccountRequest
+  ) {
     await this.assertSessionAccess(examSessionId, account);
     return this.examRegistrationService.findAll(examSessionId, query);
   }
@@ -62,7 +69,11 @@ export class ExamRegistrationController {
   })
   @Post(':examSessionId')
   @ResponseMessage('Thêm danh sách thí sinh thi thành công')
-  async create(@Param('examSessionId') examSessionId: string, @Body() dto: CreateExamRegistrationDto[], @User() account: IAccountRequest) {
+  async create(
+    @Param('examSessionId') examSessionId: string,
+    @Body() dto: CreateExamRegistrationDto[],
+    @User() account: IAccountRequest
+  ) {
     await this.assertSessionAccess(examSessionId, account);
     return this.examRegistrationService.createMany(examSessionId, dto);
   }
@@ -73,7 +84,11 @@ export class ExamRegistrationController {
   })
   @Patch(':examSessionId/state')
   @ResponseMessage('Cập nhật quyền vào thi thành công')
-  async setExamAccessState(@Param('examSessionId') examSessionId: string, @Body() dto: AccessStateDto, @User() account: IAccountRequest) {
+  async setExamAccessState(
+    @Param('examSessionId') examSessionId: string,
+    @Body() dto: AccessStateDto,
+    @User() account: IAccountRequest
+  ) {
     await this.assertSessionAccess(examSessionId, account);
     return this.examRegistrationService.setExamAccessState(examSessionId, dto.isAccessGranted);
   }
@@ -84,7 +99,11 @@ export class ExamRegistrationController {
   })
   @Patch(':examSessionId/student/state')
   @ResponseMessage('Cập nhật quyền vào thi thành công')
-  async setStudentExamAccessState(@Param('examSessionId') examSessionId: string, @Body() dto: StudentAccessStateDto, @User() account: IAccountRequest) {
+  async setStudentExamAccessState(
+    @Param('examSessionId') examSessionId: string,
+    @Body() dto: StudentAccessStateDto,
+    @User() account: IAccountRequest
+  ) {
     await this.assertSessionAccess(examSessionId, account);
     return this.examRegistrationService.setStudentExamAccessState(examSessionId, dto.studentCode, dto.isAccessGranted);
   }
@@ -94,7 +113,11 @@ export class ExamRegistrationController {
   })
   @Delete(':examSessionId/students/:studentId')
   @ResponseMessage('Xóa sinh viên khỏi ca thi thành công')
-  async softDeleteStudent(@Param('examSessionId') examSessionId: string, @Param('studentId') studentId: string, @User() account: IAccountRequest) {
+  async softDeleteStudent(
+    @Param('examSessionId') examSessionId: string,
+    @Param('studentId') studentId: string,
+    @User() account: IAccountRequest
+  ) {
     await this.assertSessionAccess(examSessionId, account);
     return this.examRegistrationService.softDeleteStudent(examSessionId, studentId);
   }

@@ -31,20 +31,22 @@ export class FaceVerificationProducer implements OnModuleDestroy {
     // Do not issue a write after an initial connection wait has timed out.
     const client = await this.bounded(this.faceVerificationQueue.client);
     if (client.status !== 'ready') throw new Error('Face verification queue unavailable');
-    await this.bounded(this.faceVerificationQueue.add(
-      QueueName.FACE_VERIFICATION_QUEUE,
-      {
-        examAttemptId: data.examAttemptId,
-        accountId: data.accountId,
-        occurredAt: data.occurredAt,
-        imageBuffer: data.imageBuffer
-      },
-      {
-        attempts: 2,
-        backoff: { type: 'fixed', delay: 3000 },
-        removeOnComplete: true,
-        removeOnFail: true
-      }
-    ));
+    await this.bounded(
+      this.faceVerificationQueue.add(
+        QueueName.FACE_VERIFICATION_QUEUE,
+        {
+          examAttemptId: data.examAttemptId,
+          accountId: data.accountId,
+          occurredAt: data.occurredAt,
+          imageBuffer: data.imageBuffer
+        },
+        {
+          attempts: 2,
+          backoff: { type: 'fixed', delay: 3000 },
+          removeOnComplete: true,
+          removeOnFail: true
+        }
+      )
+    );
   }
 }

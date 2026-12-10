@@ -123,10 +123,14 @@ export class ExamSessionSseService {
     } else if (event.type === 'ATTEMPT_PAUSED' || event.type === 'ATTEMPT_RESUMED') {
       for (const attempt of event.data?.updatedAttempts ?? []) {
         this.emitToStudent(event.examSessionId, attempt.studentId, {
-          ...current, data: { ...event.data, updatedAttempts: [attempt] }
+          ...current,
+          data: { ...event.data, updatedAttempts: [attempt] }
         });
       }
-    } else if (['TEACHER_COLLECTED', 'STUDENT_SUBMITTED', 'ATTEMPT_DISCONNECTED', 'STUDENT_VIOLATION'].includes(event.type) && event.data?.studentId) {
+    } else if (
+      ['TEACHER_COLLECTED', 'STUDENT_SUBMITTED', 'ATTEMPT_DISCONNECTED', 'STUDENT_VIOLATION'].includes(event.type) &&
+      event.data?.studentId
+    ) {
       this.emitToStudent(event.examSessionId, event.data.studentId, current);
     }
   }
@@ -283,7 +287,12 @@ export class ExamSessionSseService {
    * Gửi proctoring handle event (FORCE_SUBMIT, LOCK, ...) đến đúng student.
    * Chỉ student đó nhận, không broadcast sang student khác.
    */
-  notifySessionHandlingEvent(examSessionId: string, studentId: string, type: ProctoringHandleType, details: { reason: string; examAttemptId: string }): void {
+  notifySessionHandlingEvent(
+    examSessionId: string,
+    studentId: string,
+    type: ProctoringHandleType,
+    details: { reason: string; examAttemptId: string }
+  ): void {
     this.emitToStudent(examSessionId, studentId, {
       examSessionId,
       type,

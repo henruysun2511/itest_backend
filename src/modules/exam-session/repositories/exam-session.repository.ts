@@ -514,7 +514,10 @@ export class ExamSessionRepository {
     });
   }
 
-  async countByTeacherId(teacherId: string, query: ExamSessionSearchDto | TeacherExamSessionSearchDto): Promise<number> {
+  async countByTeacherId(
+    teacherId: string,
+    query: ExamSessionSearchDto | TeacherExamSessionSearchDto
+  ): Promise<number> {
     return this.prisma.examSession.count({
       where: {
         ...this.buildWhere(query),

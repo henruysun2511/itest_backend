@@ -39,7 +39,9 @@ export class GoogleStrategy extends PassportStrategy(Strategy, 'google') {
     } catch (error) {
       if (error instanceof Error) {
         // Trả lỗi qua user object để controller redirect về FE với thông báo
-        done(null, { authError: error instanceof HttpException && error.getStatus() < 500 ? error.message : 'LOGIN_FAILED' } as never);
+        done(null, {
+          authError: error instanceof HttpException && error.getStatus() < 500 ? error.message : 'LOGIN_FAILED'
+        } as never);
       } else {
         done(error as Error, false as never);
       }

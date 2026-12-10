@@ -1,4 +1,10 @@
-import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+  Injectable,
+  NotFoundException
+} from '@nestjs/common';
 import { AccountStatusType, AccountType } from 'generated/prisma/enums';
 import { comparePassword, hashPassword } from 'shared/utils';
 import { RoleService } from 'modules/role/services/role.service';

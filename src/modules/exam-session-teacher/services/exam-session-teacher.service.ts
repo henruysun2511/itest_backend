@@ -28,7 +28,9 @@ export class ExamSessionTeacherService {
     }
 
     if (typeof this.examSessionTeacherRepo.existsTeacher === 'function') {
-      const teacherExists = await Promise.all(uniqueTeacherIds.map((teacherId) => this.examSessionTeacherRepo.existsTeacher(teacherId)));
+      const teacherExists = await Promise.all(
+        uniqueTeacherIds.map((teacherId) => this.examSessionTeacherRepo.existsTeacher(teacherId))
+      );
       if (teacherExists.some((exists) => !exists)) {
         throw new NotFoundException('Giám thị không tồn tại');
       }

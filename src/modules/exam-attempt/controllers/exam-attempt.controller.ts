@@ -1,4 +1,21 @@
-import { Body, Controller, ForbiddenException, Get, HttpCode, NotFoundException, Optional, Param, ParseUUIDPipe, Patch, Post, Query, Req, Res, UploadedFile, UseInterceptors } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  ForbiddenException,
+  Get,
+  HttpCode,
+  NotFoundException,
+  Optional,
+  Param,
+  ParseUUIDPipe,
+  Patch,
+  Post,
+  Query,
+  Req,
+  Res,
+  UploadedFile,
+  UseInterceptors
+} from '@nestjs/common';
 import { ResponseMessage, Roles, User } from 'common/decorators';
 import { ApiBearerAuth, ApiBody, ApiConsumes, ApiQuery } from '@nestjs/swagger';
 import { SwaggerDoc } from 'common/swagger';
@@ -7,12 +24,12 @@ import { Request, Response } from 'express';
 import { ExamAttemptStatus, FraudLevel, FraudType } from 'generated/prisma/enums';
 import { ImageUploadInterceptor } from 'common/interceptors';
 import { SAFE_MESSAGES } from 'common/constants';
+import { ExamSessionTeacherService } from 'modules/exam-session-teacher/services/exam-session-teacher.service';
+import { UserRole } from 'common/enums';
 
 import { VerifyFacePeriodicallyDto } from '../dtos/verify-face-periodically.dto';
 import { ExamProcessingTimeInterceptor } from '../interceptors/exam-processing-time.interceptor';
 import { ExamAttemptService } from '../services/exam-attempt.service';
-import { ExamSessionTeacherService } from 'modules/exam-session-teacher/services/exam-session-teacher.service';
-import { UserRole } from 'common/enums';
 import {
   EnableRetakePermissionDto,
   ForceSubmitSelectedDto,
@@ -34,16 +51,21 @@ export class ExamAttemptController {
 
   private async assertSupervisor(examSessionId: string, account: IAccountRequest) {
     if (account?.roleName === UserRole.ADMIN) return;
-    if (account?.roleName === UserRole.TEACHER &&
-        await this.examSessionTeacherService?.isTeacherAssignedToSession(account.accountId, examSessionId)) return;
+    if (
+      account?.roleName === UserRole.TEACHER &&
+      (await this.examSessionTeacherService?.isTeacherAssignedToSession(account.accountId, examSessionId))
+    )
+      return;
     throw new ForbiddenException('Không có quyền giám sát ca thi');
   }
 
   private async assertOwnAttempt(examAttemptId: string, account: IAccountRequest, reportMissingAsNotFound = false) {
-    if (account?.roleName !== UserRole.STUDENT || !account.numberCode) throw new ForbiddenException('Không có quyền thực hiện thao tác');
+    if (account?.roleName !== UserRole.STUDENT || !account.numberCode)
+      throw new ForbiddenException('Không có quyền thực hiện thao tác');
     const attempt = await this.examAttemptService.findByIdWithStudent(examAttemptId);
     if (!attempt && reportMissingAsNotFound) throw new NotFoundException(SAFE_MESSAGES.NOT_FOUND);
-    if (!attempt || attempt.studentId !== account.numberCode) throw new ForbiddenException('Không có quyền thao tác lượt thi');
+    if (!attempt || attempt.studentId !== account.numberCode)
+      throw new ForbiddenException('Không có quyền thao tác lượt thi');
   }
 
   @SwaggerDoc({
@@ -78,7 +100,11 @@ export class ExamAttemptController {
   })
   @Post('save-answers/:examSessionId')
   @ResponseMessage('Lưu thành công')
-  async save(@Param('examSessionId') examSessionId: string, @Body() dto: SaveStudentAnswerDto, @User() account: IAccountRequest) {
+  async save(
+    @Param('examSessionId') examSessionId: string,
+    @Body() dto: SaveStudentAnswerDto,
+    @User() account: IAccountRequest
+  ) {
     await this.assertSupervisor(examSessionId, account);
     return this.examAttemptService.manualSaveStudentAnswers(examSessionId, dto);
   }
@@ -152,7 +178,12 @@ export class ExamAttemptController {
     @Res({ passthrough: true }) response: Response
   ) {
     const timing: { committedAt?: number } | undefined = process.env.PROJECT_STAGE === 'test' ? {} : undefined;
-    const score = await this.examAttemptService.studentSubmitExam(examSessionId, account.numberCode!, dto.answers, timing);
+    const score = await this.examAttemptService.studentSubmitExam(
+      examSessionId,
+      account.numberCode!,
+      dto.answers,
+      timing
+    );
     if (timing?.committedAt !== undefined) response.setHeader('X-Exam-Result-Committed-At', timing.committedAt);
     return score;
   }
@@ -177,7 +208,11 @@ export class ExamAttemptController {
   })
   @Post(':examAttemptId/frauds')
   @ResponseMessage('Ghi nhận gian lận thành công')
-  async reportFraud(@Param('examAttemptId') examAttemptId: string, @Body() dto: ReportFraudDto, @User() account: IAccountRequest) {
+  async reportFraud(
+    @Param('examAttemptId') examAttemptId: string,
+    @Body() dto: ReportFraudDto,
+    @User() account: IAccountRequest
+  ) {
     await this.assertOwnAttempt(examAttemptId, account, true);
     return this.examAttemptService.reportFraud(
       examAttemptId,
@@ -188,7 +223,11 @@ export class ExamAttemptController {
 
   @Post(':examAttemptId/heartbeat')
   @HttpCode(200)
-  async heartbeat(@Param('examAttemptId') examAttemptId: string, @Req() req: Request, @User() account: IAccountRequest) {
+  async heartbeat(
+    @Param('examAttemptId') examAttemptId: string,
+    @Req() req: Request,
+    @User() account: IAccountRequest
+  ) {
     await this.assertOwnAttempt(examAttemptId, account);
     return this.examAttemptService.heartbeat(examAttemptId, req);
   }

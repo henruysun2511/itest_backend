@@ -241,7 +241,11 @@ export class GeminiService {
 
   private isTransientProviderError(error: unknown): boolean {
     if (!(error instanceof Error)) return false;
-    const providerError = error as Error & { status?: number; code?: number | string; error?: { code?: number; status?: string } };
+    const providerError = error as Error & {
+      status?: number;
+      code?: number | string;
+      error?: { code?: number; status?: string };
+    };
     const status = Number(providerError.status ?? providerError.error?.code);
     if ([429, 500, 502, 503, 504].includes(status)) return true;
     return /\b(?:429|500|502|503|504)\b|UNAVAILABLE|RESOURCE_EXHAUSTED|DEADLINE_EXCEEDED|INTERNAL/i.test(

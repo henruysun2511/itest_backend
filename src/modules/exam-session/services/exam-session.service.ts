@@ -556,6 +556,8 @@ export class ExamSessionService {
       return this.handleFirstTimeJoin(examSessionId, numberCode, ip, examSession, studentCode!);
     }
     switch (examAttempt.status) {
+      case ExamAttemptStatus.IN_PROGRESS:
+        throw new ConflictException('Dữ liệu đã tồn tại');
       case ExamAttemptStatus.DISCONNECTED:
         return this.handleResumeExam(
           examSessionId,
@@ -649,7 +651,11 @@ export class ExamSessionService {
       examSession.examDetail.examCodes
     );
     // Random lấy 1 đề trong mảng examVariants
-    if (Array.isArray(examVariants) && examVariants.length > 0 && examVariants.some((variant: any) => variant.examCode)) {
+    if (
+      Array.isArray(examVariants) &&
+      examVariants.length > 0 &&
+      examVariants.some((variant: any) => variant.examCode)
+    ) {
       const randomIndex = Math.floor(Math.random() * examVariants.length);
       examSession.examDetail = examVariants[randomIndex];
       // Tạo participant
@@ -699,8 +705,9 @@ export class ExamSessionService {
     const examDetail = examSession.examSet?.exams?.find((exam: any) => exam.examId === examIdOld) ?? null;
     if (!examDetail || !examCode) throw new BadRequestException('Đề thi không còn khả dụng');
     const examVariant = Array.isArray(examDetail.examCodes)
-      ? ExamShuffleHelper.generateExamVariants(examDetail.parts, examDetail.examCodes)
-          .find((variant) => variant.examCode === examCode)
+      ? ExamShuffleHelper.generateExamVariants(examDetail.parts, examDetail.examCodes).find(
+          (variant) => variant.examCode === examCode
+        )
       : undefined;
     const examDetailFinal = {
       ...examDetail,

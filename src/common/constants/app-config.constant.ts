@@ -18,7 +18,10 @@ export const AppConfig = {
   },
 
   DOMAIN: {
-    FE: (process.env.FRONTEND_URL || (env.PROJECT_STAGE === 'production' ? '' : 'http://localhost:3001')).replace(/\/$/, ''),
+    FE: (process.env.FRONTEND_URL || (env.PROJECT_STAGE === 'production' ? '' : 'http://localhost:3001')).replace(
+      /\/$/,
+      ''
+    ),
     BE: 'http://localhost:3000',
     API_PY: process.env.API_PY || 'http://localhost:8000'
   },

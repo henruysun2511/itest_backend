@@ -57,9 +57,7 @@ export class AuthController {
         sameSite: env.PROJECT_STAGE === AppConfig.STAGES.PRODUCTION ? 'none' : 'lax',
         maxAge: ms(expireStr as ms.StringValue) // ms() sẽ trả ra số milliseconds,
       });
-      res.redirect(
-        `${AppConfig.DOMAIN.FE}/auth/callback`
-      );
+      res.redirect(`${AppConfig.DOMAIN.FE}/auth/callback`);
     } catch {
       res.redirect(`${AppConfig.DOMAIN.FE}/api/v1/auth/error?error=LOGIN_FAILED`);
     }

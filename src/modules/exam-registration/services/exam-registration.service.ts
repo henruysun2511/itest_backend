@@ -1,4 +1,11 @@
-import { BadRequestException, ConflictException, forwardRef, Inject, Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  forwardRef,
+  Inject,
+  Injectable,
+  NotFoundException
+} from '@nestjs/common';
 import { ExamSessionService } from 'modules/exam-session/services/exam-session.service';
 import { ExamSessionStatus as PrismaExamSessionStatus } from 'generated/prisma/enums';
 import { Prisma, ExamRegistrationStatusType } from 'generated/prisma/client';
@@ -120,15 +127,23 @@ export class ExamRegistrationService {
   }
 
   async lockExamAccess(examSessionId: string) {
-    return await this.examRegistrationRepo.updateByExamSessionId(examSessionId, {
-      isAccessGranted: false
-    }, ExamRegistrationStatusType.REGISTERED);
+    return await this.examRegistrationRepo.updateByExamSessionId(
+      examSessionId,
+      {
+        isAccessGranted: false
+      },
+      ExamRegistrationStatusType.REGISTERED
+    );
   }
 
   async unlockExamAccess(examSessionId: string) {
-    return await this.examRegistrationRepo.updateByExamSessionId(examSessionId, {
-      isAccessGranted: true
-    }, ExamRegistrationStatusType.REGISTERED);
+    return await this.examRegistrationRepo.updateByExamSessionId(
+      examSessionId,
+      {
+        isAccessGranted: true
+      },
+      ExamRegistrationStatusType.REGISTERED
+    );
   }
 
   async softDeleteStudent(examSessionId: string, studentCode: string) {
@@ -138,9 +153,11 @@ export class ExamRegistrationService {
     }
 
     const registrationWithAttempt = registration as typeof registration & { examAttempt?: { status: string } };
-    const attempt = registrationWithAttempt.examAttempt ?? (this.examRegistrationRepo.findExamAttemptByStudentCodeAndSessionId
-      ? await this.examRegistrationRepo.findExamAttemptByStudentCodeAndSessionId(examSessionId, studentCode)
-      : null);
+    const attempt =
+      registrationWithAttempt.examAttempt ??
+      (this.examRegistrationRepo.findExamAttemptByStudentCodeAndSessionId
+        ? await this.examRegistrationRepo.findExamAttemptByStudentCodeAndSessionId(examSessionId, studentCode)
+        : null);
     if (attempt) {
       throw new BadRequestException('Không thể hủy đăng ký sau khi thí sinh đã bắt đầu làm bài');
     }

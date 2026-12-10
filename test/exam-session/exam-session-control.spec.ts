@@ -13,7 +13,11 @@ describe('Exam session control authorization (BR-SES-003-06 / BR-SES-004-01)', (
       setExamSessionLockState: jest.fn().mockResolvedValue({ isLocked: true })
     };
     const assignments = { isTeacherAssignedToSession: jest.fn().mockResolvedValue(assigned) };
-    return { service, assignments, controller: new ExamSessionController(service as any, {} as any, assignments as any) };
+    return {
+      service,
+      assignments,
+      controller: new ExamSessionController(service as any, {} as any, assignments as any)
+    };
   };
   const actions = (controller: ExamSessionController, actor: any) => [
     () => controller.changeStatus(sessionId, { status: 'IN_PROGRESS' } as any, actor),
@@ -45,6 +49,8 @@ describe('Exam session control authorization (BR-SES-003-06 / BR-SES-004-01)', (
     expect(service.setExamSessionLockState).toHaveBeenCalledWith(sessionId, true);
     expect(service.setExamSessionLockState).toHaveBeenCalledWith(sessionId, false);
     service.changeStatus.mockRejectedValueOnce(new Error('invalid transition'));
-    await expect(controller.changeStatus(sessionId, { status: 'FINISHED' } as any, account('ADMIN'))).rejects.toThrow('invalid transition');
+    await expect(controller.changeStatus(sessionId, { status: 'FINISHED' } as any, account('ADMIN'))).rejects.toThrow(
+      'invalid transition'
+    );
   });
 });

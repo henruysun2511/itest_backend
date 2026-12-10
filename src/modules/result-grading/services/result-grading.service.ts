@@ -117,7 +117,11 @@ export class ResultGradingService {
       throw new NotFoundException(SAFE_MESSAGES.RESULT_GRADING_SOURCE_NOT_FOUND);
     }
 
-    if (sourceAssignments.some((assignment) => assignment.status === GradingStatus.GRADING || assignment.status === GradingStatus.COMPLETED)) {
+    if (
+      sourceAssignments.some(
+        (assignment) => assignment.status === GradingStatus.GRADING || assignment.status === GradingStatus.COMPLETED
+      )
+    ) {
       throw new BadRequestException('Cannot reassign a grading task that is in progress or completed');
     }
 
@@ -287,7 +291,9 @@ export class ResultGradingService {
           select: { scoreDetail: true }
         });
         const automaticScoreDetail =
-          existingResult?.scoreDetail && typeof existingResult.scoreDetail === 'object' && !Array.isArray(existingResult.scoreDetail)
+          existingResult?.scoreDetail &&
+          typeof existingResult.scoreDetail === 'object' &&
+          !Array.isArray(existingResult.scoreDetail)
             ? (existingResult.scoreDetail as Record<string, unknown>)
             : {};
         const automaticTotal = this.extractTotalScore(automaticScoreDetail) ?? 0;

@@ -25,9 +25,17 @@ export class GeminiController {
     const bucket = env.SUPABASE_STORAGE_BUCKET_EXAM;
     const prefix = '/storage/v1/object/sign/' + encodeURIComponent(bucket) + '/exams/';
     const objectKey = url.pathname.slice(prefix.length);
-    if (!['http:', 'https:'].includes(url.protocol) || url.origin !== storage.origin ||
-        url.username || url.password || url.hash || !bucket || !url.pathname.startsWith(prefix) ||
-        !/^[0-9a-f-]{36}\.pdf$/i.test(objectKey) || !url.searchParams.get('token')) {
+    if (
+      !['http:', 'https:'].includes(url.protocol) ||
+      url.origin !== storage.origin ||
+      url.username ||
+      url.password ||
+      url.hash ||
+      !bucket ||
+      !url.pathname.startsWith(prefix) ||
+      !/^[0-9a-f-]{36}\.pdf$/i.test(objectKey) ||
+      !url.searchParams.get('token')
+    ) {
       throw new BadRequestException('Đường dẫn PDF không thuộc vùng lưu trữ đề thi');
     }
     return this.geminiService.generateText(ExamPrompts.EXTRACT_QUESTIONS, url.toString());

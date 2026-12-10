@@ -237,8 +237,11 @@ export class ExamSessionController {
   /** BR-SES-003-06 / BR-SES-004-01: ADMIN or the assigned invigilator only. */
   private async assertSessionControl(examSessionId: string, account: IAccountRequest) {
     if (account?.roleName === AppConfig.ROLE.ADMIN) return;
-    if (account?.roleName === AppConfig.ROLE.TEACHER &&
-        await this.examSessionTeacherService.isTeacherAssignedToSession(account.accountId, examSessionId)) return;
+    if (
+      account?.roleName === AppConfig.ROLE.TEACHER &&
+      (await this.examSessionTeacherService.isTeacherAssignedToSession(account.accountId, examSessionId))
+    )
+      return;
     throw new ForbiddenException('Không có quyền điều khiển ca thi');
   }
 
@@ -334,7 +337,11 @@ export class ExamSessionController {
     summary: 'SSE stream for exam session dashboard updates (for proctors)',
     description: 'Real-time events stream for proctors to monitor exam session'
   })
-  async streamEvents(@Req() req: Request, @Param('examSessionId') examSessionId: string, @User() account: IAccountRequest): Promise<Observable<MessageEvent>> {
+  async streamEvents(
+    @Req() req: Request,
+    @Param('examSessionId') examSessionId: string,
+    @User() account: IAccountRequest
+  ): Promise<Observable<MessageEvent>> {
     await this.assertSessionControl(examSessionId, account);
     const disconnect$ = new Subject<void>();
 

@@ -45,9 +45,7 @@ export class RoleService {
 
   private async getAccountCount(role: RoleWithAccountCount) {
     if (typeof role._count?.accounts === 'number') return role._count.accounts;
-    return this.accountRepo?.countAccountsByRoleId
-      ? this.accountRepo.countAccountsByRoleId(role.roleId)
-      : 0;
+    return this.accountRepo?.countAccountsByRoleId ? this.accountRepo.countAccountsByRoleId(role.roleId) : 0;
   }
 
   async findAll() {
