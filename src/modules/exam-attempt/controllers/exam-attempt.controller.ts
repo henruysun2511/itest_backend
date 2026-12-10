@@ -1,13 +1,14 @@
-import { Body, Controller, Get, HttpCode, Optional, Param, Patch, Post, Query, Req, UploadedFile } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Optional, Param, Patch, Post, Query, Req, Res, UploadedFile, UseInterceptors } from '@nestjs/common';
 import { ResponseMessage, Roles, User } from 'common/decorators';
 import { ApiBearerAuth, ApiBody, ApiConsumes, ApiQuery } from '@nestjs/swagger';
 import { SwaggerDoc } from 'common/swagger';
 import { IAccountRequest } from 'shared/interfaces';
-import { Request } from 'express';
+import { Request, Response } from 'express';
 import { ExamAttemptStatus, FraudLevel, FraudType } from 'generated/prisma/enums';
 import { ImageUploadInterceptor } from 'common/interceptors';
 
 import { VerifyFacePeriodicallyDto } from '../dtos/verify-face-periodically.dto';
+import { ExamProcessingTimeInterceptor } from '../interceptors/exam-processing-time.interceptor';
 import { ExamAttemptService } from '../services/exam-attempt.service';
 import { ExamSessionTeacherService } from 'modules/exam-session-teacher/services/exam-session-teacher.service';
 import { AppConfig } from 'common/constants';
@@ -110,6 +111,7 @@ export class ExamAttemptController {
     status: 201
   })
   @Post('draft')
+  @UseInterceptors(ExamProcessingTimeInterceptor)
   async saveDraft(@Body() dto: SaveDraftDto, @User() account: IAccountRequest) {
     return this.examAttemptService.saveDraft(dto.examSessionId, account.numberCode!, dto.changes);
   }
@@ -120,13 +122,18 @@ export class ExamAttemptController {
     status: 200
   })
   @Post(':examSessionId/submit')
+  @UseInterceptors(ExamProcessingTimeInterceptor)
   @ResponseMessage('Nộp bài thành công')
   async submitExam(
     @Param('examSessionId') examSessionId: string,
     @Body() dto: SubmitExamDto,
-    @User() account: IAccountRequest
+    @User() account: IAccountRequest,
+    @Res({ passthrough: true }) response: Response
   ) {
-    return await this.examAttemptService.studentSubmitExam(examSessionId, account.numberCode!, dto.answers);
+    const timing: { committedAt?: number } | undefined = process.env.PROJECT_STAGE === 'test' ? {} : undefined;
+    const score = await this.examAttemptService.studentSubmitExam(examSessionId, account.numberCode!, dto.answers, timing);
+    if (timing?.committedAt !== undefined) response.setHeader('X-Exam-Result-Committed-At', timing.committedAt);
+    return score;
   }
 
   @SwaggerDoc({
