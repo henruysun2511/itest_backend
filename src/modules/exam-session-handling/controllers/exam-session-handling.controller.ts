@@ -1,16 +1,17 @@
 import { Body, Controller, Get, Param, Post, Query } from '@nestjs/common';
 import { ApiBearerAuth, ApiQuery } from '@nestjs/swagger';
-import { SortOrder } from 'common/enums';
+import { SortOrder, UserRole } from 'common/enums';
 import { ProctoringHandleType } from 'generated/prisma/enums';
 import { SwaggerDoc } from 'common/swagger';
 import { IAccountRequest } from 'shared/interfaces';
-import { ResponseMessage, User } from 'common/decorators';
+import { ResponseMessage, Roles, User } from 'common/decorators';
 
 import { CreateExamSessionHandlingDto, ExamSessionHandlingSearchDto } from '../dtos';
 import { ExamSessionHandlingService } from '../services/exam-session-handling.service';
 
 @ApiBearerAuth()
 @Controller('exam-session-handlings')
+@Roles(UserRole.ADMIN, UserRole.TEACHER)
 export class ExamSessionHandlingController {
   constructor(private readonly examSessionHandlingService: ExamSessionHandlingService) {}
 
