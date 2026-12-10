@@ -1,4 +1,4 @@
-import { Body, Controller, ForbiddenException, Get, HttpCode, Optional, Param, Patch, Post, Query, Req, Res, UploadedFile, UseInterceptors } from '@nestjs/common';
+import { Body, Controller, ForbiddenException, Get, HttpCode, NotFoundException, Optional, Param, ParseUUIDPipe, Patch, Post, Query, Req, Res, UploadedFile, UseInterceptors } from '@nestjs/common';
 import { ResponseMessage, Roles, User } from 'common/decorators';
 import { ApiBearerAuth, ApiBody, ApiConsumes, ApiQuery } from '@nestjs/swagger';
 import { SwaggerDoc } from 'common/swagger';
@@ -6,6 +6,7 @@ import { IAccountRequest } from 'shared/interfaces';
 import { Request, Response } from 'express';
 import { ExamAttemptStatus, FraudLevel, FraudType } from 'generated/prisma/enums';
 import { ImageUploadInterceptor } from 'common/interceptors';
+import { SAFE_MESSAGES } from 'common/constants';
 
 import { VerifyFacePeriodicallyDto } from '../dtos/verify-face-periodically.dto';
 import { ExamProcessingTimeInterceptor } from '../interceptors/exam-processing-time.interceptor';
@@ -38,9 +39,10 @@ export class ExamAttemptController {
     throw new ForbiddenException('Không có quyền giám sát ca thi');
   }
 
-  private async assertOwnAttempt(examAttemptId: string, account: IAccountRequest) {
+  private async assertOwnAttempt(examAttemptId: string, account: IAccountRequest, reportMissingAsNotFound = false) {
     if (account?.roleName !== UserRole.STUDENT || !account.numberCode) throw new ForbiddenException('Không có quyền thực hiện thao tác');
     const attempt = await this.examAttemptService.findByIdWithStudent(examAttemptId);
+    if (!attempt && reportMissingAsNotFound) throw new NotFoundException(SAFE_MESSAGES.NOT_FOUND);
     if (!attempt || attempt.studentId !== account.numberCode) throw new ForbiddenException('Không có quyền thao tác lượt thi');
   }
 
@@ -54,12 +56,17 @@ export class ExamAttemptController {
   @ApiQuery({ name: 'status', required: false, enum: ExamAttemptStatus })
   @ApiQuery({ name: 'fraudLevel', required: false, enum: FraudLevel })
   @Get('exam-sessions/:examSessionId')
+  @Roles(UserRole.ADMIN, UserRole.TEACHER)
   @ResponseMessage('Lấy danh sách lượt thi theo ca thi thành công')
   async findManyByExamSessionId(
-    @Param('examSessionId') examSessionId: string,
+    @Param('examSessionId', ParseUUIDPipe) examSessionId: string,
     @Query() query: ExamAttemptBySessionSearchDto,
     @User() account: IAccountRequest
   ) {
+    if (account?.roleName !== UserRole.ADMIN && account?.roleName !== UserRole.TEACHER) {
+      throw new ForbiddenException('Không có quyền giám sát ca thi');
+    }
+    await this.examAttemptService.assertSessionExists(examSessionId);
     await this.assertSupervisor(examSessionId, account);
     return this.examAttemptService.findManyByExamSessionId(examSessionId, query);
   }
@@ -171,7 +178,7 @@ export class ExamAttemptController {
   @Post(':examAttemptId/frauds')
   @ResponseMessage('Ghi nhận gian lận thành công')
   async reportFraud(@Param('examAttemptId') examAttemptId: string, @Body() dto: ReportFraudDto, @User() account: IAccountRequest) {
-    await this.assertOwnAttempt(examAttemptId, account);
+    await this.assertOwnAttempt(examAttemptId, account, true);
     return this.examAttemptService.reportFraud(
       examAttemptId,
       dto.fraudType,
