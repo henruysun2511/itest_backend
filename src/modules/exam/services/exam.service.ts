@@ -200,7 +200,7 @@ export class ExamService {
         examId,
         partIndex: safePartIndex,
         content: this.buildPartContent(part),
-        mediaUrls: (Array.isArray(part?.mediaPlaceholders) ? part.mediaPlaceholders : []) as string[]
+        mediaUrls: this.mediaUrls(part?.mediaPlaceholders)
       }
     });
 
@@ -262,6 +262,13 @@ export class ExamService {
     return title + desc;
   }
 
+  private mediaUrls(mediaPlaceholders: unknown): string[] {
+    if (!Array.isArray(mediaPlaceholders)) return [];
+    return mediaPlaceholders
+      .map((media: any) => typeof media === 'string' ? media : media?.url)
+      .filter((url): url is string => typeof url === 'string' && url.length > 0);
+  }
+
   private async insertQuestionGroups(tx: Prisma.TransactionClient, partId: string, questionGroups: any[]) {
     return Promise.all(
       questionGroups.map((group, idx) =>
@@ -269,7 +276,7 @@ export class ExamService {
           data: {
             partId,
             instruction: group?.groupInstruction ?? '',
-            mediaUrls: (Array.isArray(group?.mediaPlaceholders) ? group.mediaPlaceholders : []) as string[],
+            mediaUrls: this.mediaUrls(group?.mediaPlaceholders),
             groupIndex: this.safePositiveInt(idx + 1, idx + 1)
           }
         })

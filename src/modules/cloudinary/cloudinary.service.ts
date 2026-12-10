@@ -29,6 +29,9 @@ export class CloudinaryService {
           // eslint-disable-next-line @typescript-eslint/no-explicit-any
           const resAny = result as any;
           const normalized: NormalizedUploadResponse = { ...(result as UploadApiResponse) } as NormalizedUploadResponse;
+          if (typeof resAny.secure_url === 'string' && resAny.secure_url.length > 0) {
+            normalized.url = resAny.secure_url;
+          }
           if (typeof resAny.duration === 'number') {
             normalized.duration = resAny.duration;
             normalized.durationMs = Math.round(resAny.duration * 1000);

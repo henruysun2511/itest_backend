@@ -1,6 +1,7 @@
 import { Body, Controller, Get, Param, Patch, Post, Query, UseInterceptors } from '@nestjs/common';
 import { ApiBearerAuth, ApiQuery } from '@nestjs/swagger';
-import { ResponseMessage, User } from 'common/decorators';
+import { ResponseMessage, Roles, User } from 'common/decorators';
+import { UserRole } from 'common/enums';
 import { IAccountRequest } from 'shared/interfaces';
 import { SwaggerDoc } from 'common/swagger';
 import { TrimInterceptor } from 'common/interceptors';
@@ -59,6 +60,7 @@ export class ExamController {
     status: 200
   })
   @Get(':examId/pdf')
+  @Roles(UserRole.ADMIN, UserRole.TEACHER)
   @ResponseMessage('Lấy URL PDF đề thi thành công')
   async getExamPdf(@Param('examId') examId: string) {
     return this.examService.getPdfUrl(examId);
