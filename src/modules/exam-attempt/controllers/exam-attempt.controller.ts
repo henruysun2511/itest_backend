@@ -156,6 +156,7 @@ export class ExamAttemptController {
     status: 200
   })
   @Patch('retake-permission')
+  @Roles(UserRole.ADMIN, UserRole.TEACHER)
   @ResponseMessage('Cấp quyền thi lại thành công')
   async enableRetakePermission(@Body() dto: EnableRetakePermissionDto, @User() account: IAccountRequest) {
     await this.assertSupervisor(dto.examSessionId, account);
