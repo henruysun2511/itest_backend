@@ -1,5 +1,6 @@
 import { BadRequestException, Controller, Get, Param, Query } from '@nestjs/common';
-import { ResponseMessage, User } from 'common/decorators';
+import { ResponseMessage, Roles, User } from 'common/decorators';
+import { UserRole } from 'common/enums';
 import { AppConfig, SAFE_MESSAGES } from 'common/constants';
 import { SwaggerDoc } from 'common/swagger';
 import { ApiBearerAuth, ApiParam, ApiQuery } from '@nestjs/swagger';
@@ -36,6 +37,7 @@ export class ResultController {
   }
 
   @Get('search')
+  @Roles(UserRole.ADMIN, UserRole.TEACHER)
   @SwaggerDoc({
     summary: 'Search results with pagination',
     description: 'Search results by studentCode, examSessionId, and totalScore range. Sort by totalScore.',
@@ -75,6 +77,7 @@ export class ResultController {
   }
 
   @Get(':resultId/essay-answers/grading')
+  @Roles(UserRole.ADMIN, UserRole.TEACHER)
   @SwaggerDoc({
     summary: 'Get student essay answers for grading by result id',
     description: 'Retrieve student essay answers using resultId for teacher grading flow.',
