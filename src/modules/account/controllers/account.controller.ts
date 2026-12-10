@@ -89,6 +89,7 @@ export class AccountController {
   }
 
   @Post(':examSessionId')
+  @Roles(UserRole.ADMIN, UserRole.TEACHER)
   @ResponseMessage('Tạo tài khoản thành công')
   async createInExamSession(
     @User() account: IAccountRequest,
@@ -116,6 +117,7 @@ export class AccountController {
     status: 200
   })
   @Patch(':examSessionId/password')
+  @Roles(UserRole.TEACHER)
   @ResponseMessage('Cập nhật mật khẩu thành công')
   async updatePasswordInExamSession(
     @User() account: IAccountRequest,
