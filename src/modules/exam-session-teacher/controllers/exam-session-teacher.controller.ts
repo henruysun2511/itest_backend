@@ -1,6 +1,7 @@
 import { Body, Controller, Delete, Get, Param, Post } from '@nestjs/common';
 import { SwaggerDoc } from 'common/swagger';
-import { ResponseMessage } from 'common/decorators';
+import { ResponseMessage, Roles } from 'common/decorators';
+import { UserRole } from 'common/enums';
 import { ApiBearerAuth } from '@nestjs/swagger';
 
 import { ExamSessionTeacherService } from '../services/exam-session-teacher.service';
@@ -16,6 +17,7 @@ export class ExamSessionTeacherController {
     bodyType: CreateExamSessionTeacherDto
   })
   @Post('')
+  @Roles(UserRole.ADMIN)
   @ResponseMessage('Phân công giám thị thành công')
   async create(@Body() dto: CreateExamSessionTeacherDto) {
     return await this.examSessionTeacherService.create(dto);
@@ -36,6 +38,7 @@ export class ExamSessionTeacherController {
     status: 200
   })
   @Delete(':examSessionTeacherId')
+  @Roles(UserRole.ADMIN)
   @ResponseMessage('Delete exam session teacher successfully')
   async deleteById(@Param('examSessionTeacherId') examSessionTeacherId: string) {
     return await this.examSessionTeacherService.deleteById(examSessionTeacherId);
