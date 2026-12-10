@@ -214,18 +214,29 @@ export class ExamSessionController {
     return this.examSessionService.createMany(dto, account.accountId);
   }
 
+  /** BR-SES-004-01: only ADMIN or the assigned invigilator may control this session. */
+  private async assertSessionControl(examSessionId: string, account: IAccountRequest) {
+    if (account?.roleName === AppConfig.ROLE.ADMIN) return;
+    if (account?.roleName === AppConfig.ROLE.TEACHER &&
+        await this.examSessionTeacherService.isTeacherAssignedToSession(account.accountId, examSessionId)) return;
+    throw new ForbiddenException('Không có quyền điều khiển ca thi');
+  }
+
   @Patch(':examSessionId/status')
   @ResponseMessage('Thay đổi trạng thái thành công')
-  async changeStatus(@Param('examSessionId') examSessionId: string, @Body() dto: ChangeExamSessionStatusDto) {
+  async changeStatus(
+    @Param('examSessionId') examSessionId: string,
+    @Body() dto: ChangeExamSessionStatusDto,
+    @User() account: IAccountRequest
+  ) {
+    await this.assertSessionControl(examSessionId, account);
     return await this.examSessionService.changeStatus(examSessionId, dto);
   }
 
   @Post(':examSessionId/close')
   @ResponseMessage('Đóng ca thi thành công')
   async closeExamSession(@Param('examSessionId') examSessionId: string, @User() account: IAccountRequest) {
-    if (account.roleName === AppConfig.ROLE.TEACHER) {
-      await this.examSessionTeacherService.validateNotFinishedInvigilatorAssignment(examSessionId, account.accountId);
-    }
+    await this.assertSessionControl(examSessionId, account);
     return this.examSessionService.closeExamSession(examSessionId);
   }
 
@@ -262,9 +273,7 @@ export class ExamSessionController {
     @Body() dto: SetPauseStateDto,
     @User() account: IAccountRequest
   ) {
-    if (account.roleName === AppConfig.ROLE.TEACHER) {
-      await this.examSessionTeacherService.validateNotFinishedInvigilatorAssignment(examSessionId, account.accountId);
-    }
+    await this.assertSessionControl(examSessionId, account);
     return this.examSessionService.setPauseState(examSessionId, dto.isPaused);
   }
 
