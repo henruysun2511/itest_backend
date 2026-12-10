@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, Injectable, ServiceUnavailableException } from '@nestjs/common';
 import { UploadApiErrorResponse, UploadApiResponse } from 'cloudinary';
 import { v2 as cloudinary } from 'cloudinary';
 import { env } from 'config';
@@ -10,7 +10,7 @@ type NormalizedUploadResponse = UploadApiResponse & { duration?: number; duratio
 
 @Injectable()
 export class CloudinaryService {
-  async uploadMedia(file: IUploadMediaInput, folder?: string): Promise<NormalizedUploadResponse> {
+  async uploadMedia(file: IUploadMediaInput, folder?: string, ownerAccountId?: string): Promise<NormalizedUploadResponse> {
     const isVideo = file.mimetype.startsWith('video/');
     const isAudio = file.mimetype.startsWith('audio/');
     const resourceType = isVideo || isAudio ? 'video' : 'image';
@@ -19,7 +19,8 @@ export class CloudinaryService {
       const uploadStream = cloudinary.uploader.upload_stream(
         {
           folder: folder || env.MAIN_FOLDER_UPLOAD_CLOUDINARY, // Dùng folder truyền vào hoặc mặc định
-          resource_type: resourceType
+          resource_type: resourceType,
+          ...(ownerAccountId ? { context: `owner_account_id=${ownerAccountId}` } : {})
         },
         (error: UploadApiErrorResponse | undefined, result: UploadApiResponse | undefined) => {
           if (error) return reject(new BadRequestException(error.message));
@@ -43,11 +44,29 @@ export class CloudinaryService {
     });
   }
 
-  async uploadMany(files: IUploadMediaInput[], folder?: string): Promise<NormalizedUploadResponse[]> {
-    return Promise.all(files.map((file) => this.uploadMedia(file, folder)));
+  async uploadMany(files: IUploadMediaInput[], folder?: string, ownerAccountId?: string): Promise<NormalizedUploadResponse[]> {
+    return Promise.all(files.map((file) => this.uploadMedia(file, folder, ownerAccountId)));
   }
 
-  async deleteMedia(mediaDto: DeleteMediaDto) {
+  async deleteMedia(mediaDto: DeleteMediaDto, accountId?: string, isAdmin = false) {
+    if (!isAdmin) {
+      let resource: any;
+      try {
+        resource = await cloudinary.api.resource(mediaDto.publicId, {
+          resource_type: mediaDto.resourceType,
+          context: true
+        });
+      } catch (error) {
+        const status = (error as any)?.http_code ?? (error as any)?.error?.http_code;
+        if (status === 404) throw new BadRequestException('File khÃ´ng tá»“n táº¡i');
+        throw new ServiceUnavailableException('KhÃ´ng thá»ƒ xÃ¡c minh quyá»n sá»Ÿ há»¯u media');
+      }
+      const ownerAccountId = resource?.context?.custom?.owner_account_id ?? resource?.context?.owner_account_id;
+      if (!accountId || ownerAccountId !== accountId) {
+        throw new ForbiddenException('Báº¡n khÃ´ng cÃ³ quyá»n xÃ³a media nÃ y');
+      }
+    }
+
     try {
       const result = await cloudinary.uploader.destroy(mediaDto.publicId, { resource_type: mediaDto.resourceType });
 

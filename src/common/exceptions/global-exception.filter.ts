@@ -65,6 +65,14 @@ export class GlobalExceptionFilter implements ExceptionFilter {
       } else {
         messageKey = this.getMessageKeyFromStatus(status);
       }
+    } else if (
+      exception instanceof Error &&
+      (exception as Error & { type?: string; status?: number }).type === 'entity.too.large'
+    ) {
+      // body-parser rejects oversized JSON before a controller runs. Preserve
+      // its 413 status instead of treating the parser error as an application crash.
+      status = HttpStatus.PAYLOAD_TOO_LARGE;
+      messageKey = 'Payload too large';
     } else if (exception instanceof Error) {
       status = HttpStatus.INTERNAL_SERVER_ERROR;
       messageKey = 'Internal server error';

@@ -1,5 +1,5 @@
 import { GoogleGenAI } from '@google/genai';
-import { BadRequestException, Injectable, Logger } from '@nestjs/common';
+import { BadRequestException, Injectable, Logger, ServiceUnavailableException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import pLimit from 'p-limit';
 import { PDFDocument } from 'pdf-lib';
@@ -47,6 +47,7 @@ export class GeminiService {
   private readonly minPagesToParallelize = 4;
   private readonly maxParallelLimit = 6;
   private readonly model = 'gemini-2.5-flash-lite';
+  private readonly fallbackModel = 'gemini-2.5-flash';
 
   constructor(private readonly configService: ConfigService) {
     this.genAI = new GoogleGenAI({
@@ -189,19 +190,63 @@ export class GeminiService {
       }
     ];
 
-    const response = await this.genAI.models.generateContent({
-      model: this.model,
-      contents,
-      config: {
-        temperature: 0,
-        thinkingConfig: {
-          thinkingBudget: this.getThinkingBudget(pageCount)
-        }
+    let response: Awaited<ReturnType<typeof this.genAI.models.generateContent>>;
+    try {
+      response = await this.generateProviderContent(this.model, contents, pageCount);
+    } catch (error) {
+      if (!this.isTransientProviderError(error)) throw error;
+      this.logger.warn(`Gemini ${this.model} unavailable; falling back to ${this.fallbackModel}`);
+      try {
+        response = await this.generateProviderContent(this.fallbackModel, contents, pageCount);
+      } catch (fallbackError) {
+        if (!this.isTransientProviderError(fallbackError)) throw fallbackError;
+        this.logger.error('Gemini primary and fallback models remained unavailable');
+        throw new ServiceUnavailableException('Dịch vụ phân tích đề đang bận, vui lòng thử lại');
       }
-    });
+    }
 
     const cleanedText = this.cleanJsonResponse(response.text);
     return JSON.parse(cleanedText);
+  }
+
+  private async generateProviderContent(
+    model: string,
+    contents: Array<{ text: string } | { inlineData: { mimeType: string; data: string } }>,
+    pageCount: number
+  ): Promise<Awaited<ReturnType<typeof this.genAI.models.generateContent>>> {
+    let response: Awaited<ReturnType<typeof this.genAI.models.generateContent>>;
+    for (let attempt = 0; ; attempt++) {
+      try {
+        response = await this.genAI.models.generateContent({
+          model,
+          contents,
+          config: {
+            temperature: 0,
+            thinkingConfig: {
+              thinkingBudget: this.getThinkingBudget(pageCount)
+            }
+          }
+        });
+        break;
+      } catch (error) {
+        if (!this.isTransientProviderError(error)) throw error;
+        if (attempt >= 2) throw error;
+        const delayMs = 1000 * (attempt + 1);
+        this.logger.warn(`Gemini temporarily unavailable; retry ${attempt + 2}/3 in ${delayMs}ms`);
+        await new Promise((resolve) => setTimeout(resolve, delayMs));
+      }
+    }
+    return response;
+  }
+
+  private isTransientProviderError(error: unknown): boolean {
+    if (!(error instanceof Error)) return false;
+    const providerError = error as Error & { status?: number; code?: number | string; error?: { code?: number; status?: string } };
+    const status = Number(providerError.status ?? providerError.error?.code);
+    if ([429, 500, 502, 503, 504].includes(status)) return true;
+    return /\b(?:429|500|502|503|504)\b|UNAVAILABLE|RESOURCE_EXHAUSTED|DEADLINE_EXCEEDED|INTERNAL/i.test(
+      `${providerError.code ?? ''} ${providerError.error?.status ?? ''} ${providerError.message}`
+    );
   }
 
   /**
