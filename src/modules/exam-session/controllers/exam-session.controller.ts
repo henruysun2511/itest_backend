@@ -214,7 +214,7 @@ export class ExamSessionController {
     return this.examSessionService.createMany(dto, account.accountId);
   }
 
-  /** BR-SES-004-01: only ADMIN or the assigned invigilator may control this session. */
+  /** BR-SES-003-06 / BR-SES-004-01: ADMIN or the assigned invigilator only. */
   private async assertSessionControl(examSessionId: string, account: IAccountRequest) {
     if (account?.roleName === AppConfig.ROLE.ADMIN) return;
     if (account?.roleName === AppConfig.ROLE.TEACHER &&
@@ -259,7 +259,12 @@ export class ExamSessionController {
   }
 
   @Patch(':examSessionId/lock-state')
-  async setExamSessionLockState(@Param('examSessionId') examSessionId: string, @Body() dto: LockStateDto) {
+  async setExamSessionLockState(
+    @Param('examSessionId') examSessionId: string,
+    @Body() dto: LockStateDto,
+    @User() account: IAccountRequest
+  ) {
+    await this.assertSessionControl(examSessionId, account);
     return this.examSessionService.setExamSessionLockState(examSessionId, dto.isLocked);
   }
 
